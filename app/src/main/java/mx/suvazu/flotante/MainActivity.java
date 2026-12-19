@@ -31,14 +31,23 @@ public class MainActivity extends Activity {
         title.setText("SuVaZu Flotante"); title.setTextSize(28); title.setTextColor(Color.rgb(28,39,51)); title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
         TextView desc = new TextView(this);
-        desc.setText("Hora y batería siempre visibles arriba. Abre hasta 2 cronómetros y 2 contadores debajo. Arrastra el panel desde su encabezado para moverlo.");
+        desc.setText("Hora y batería siempre visibles arriba. Abre hasta 2 cronómetros y 2 temporizadores debajo. Arrastra el panel desde su encabezado para moverlo.");
         desc.setTextColor(Color.DKGRAY); desc.setTextSize(16); desc.setPadding(0,dp(16),0,dp(22));
         root.addView(desc);
         Button start = button("Mostrar panel flotante");
         start.setOnClickListener(v -> startOverlay()); root.addView(start);
         Button stop = button("Cerrar panel flotante");
-        stop.setOnClickListener(v -> { stopService(new Intent(this,OverlayService.class)); Toast.makeText(this,"Panel cerrado",Toast.LENGTH_SHORT).show(); });
+        stop.setOnClickListener(v -> { if(OverlayService.active) startService(new Intent(this,OverlayService.class).setAction(OverlayService.ACTION_CLOSE)); else stopService(new Intent(this,OverlayService.class)); Toast.makeText(this,"Panel cerrado",Toast.LENGTH_SHORT).show(); });
         root.addView(stop);
+        Button notices = button("Activar avisos WA / WB");
+        notices.setOnClickListener(v -> {
+            try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
+            catch(Exception e) { Toast.makeText(this,"Busca Acceso a notificaciones en Configuración",Toast.LENGTH_LONG).show(); }
+        });
+        root.addView(notices);
+        TextView noticeInfo = new TextView(this);
+        noticeInfo.setText("Opcional: permite detectar avisos pendientes de WhatsApp y WhatsApp Business. No se leen los mensajes.");
+        noticeInfo.setTextSize(14); noticeInfo.setTextColor(Color.DKGRAY); root.addView(noticeInfo);
         status = new TextView(this);
         status.setTextColor(Color.DKGRAY); status.setPadding(0,dp(20),0,0); status.setTextSize(14); root.addView(status);
         setContentView(root);

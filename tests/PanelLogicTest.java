@@ -1,0 +1,34 @@
+package mx.suvazu.flotante;
+
+public class PanelLogicTest {
+    static void expect(boolean valid,String message) { if(!valid) throw new AssertionError(message); }
+    public static void main(String[] args) {
+        expect(PanelLogic.parseDigits("1500")==900000,"15 minutes");
+        expect(PanelLogic.parseDigits("5")==5000,"5 seconds");
+        expect(PanelLogic.parseDigits("123456")==45296000L,"12:34:56");
+        expect(PanelLogic.parseDigits("006000")==-1,"invalid minute");
+        expect(PanelLogic.parseDigits("99")==-1,"invalid second");
+        expect(PanelLogic.parseDigits("")==0,"clear");
+        expect(PanelLogic.formatDigits("1500").equals("00:15:00"),"display");
+        expect(PanelLogic.formatDuration(3601).equals("01:00:01"),"duration");
+        int mask=0;
+        expect(PanelLogic.crossedBattery(mask,31)==0,"above levels");
+        expect(PanelLogic.crossedBattery(mask,30)==30,"first threshold");
+        mask=PanelLogic.markBattery(mask,30);
+        expect(PanelLogic.crossedBattery(mask,30)==0,"no repeat");
+        expect(PanelLogic.crossedBattery(mask,20)==20,"second threshold");
+        mask=PanelLogic.markBattery(mask,20);
+        expect(PanelLogic.crossedBattery(mask,10)==10,"third threshold");
+        mask=PanelLogic.markBattery(mask,10);
+        expect(PanelLogic.crossedBattery(mask,5)==5,"fourth threshold");
+        mask=PanelLogic.markBattery(mask,5);
+        expect(PanelLogic.crossedBattery(mask,4)==0,"no repeat at 4");
+        expect(PanelLogic.crossedBattery(0,9)==10,"jump to critical");
+        mask=PanelLogic.rearmBattery(mask,21);
+        expect(PanelLogic.crossedBattery(mask,20)==20,"recharged threshold");
+        expect(PanelLogic.crossedBattery(mask,30)==0,"30 not rearmed below 31");
+        mask=PanelLogic.rearmBattery(mask,31);
+        expect(PanelLogic.crossedBattery(mask,30)==30,"recharged above 30");
+        System.out.println("PanelLogic: todas las comprobaciones aprobadas");
+    }
+}

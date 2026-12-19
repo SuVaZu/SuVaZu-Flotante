@@ -1,33 +1,22 @@
-# SuVaZu Flotante · Versión 0.3
+# SuVaZu Flotante · Versión 0.4
 
-Aplicación nativa de Android (Java, sin bibliotecas comerciales). No es PWA: necesita el permiso de superposición de Android para verse sobre otras apps.
+Aplicación Android nativa sin conexión a Internet.
 
-## Funciones
-- Reloj `HH:mm` y porcentaje de batería siempre visibles al abrir el panel.
-- Batería actualizada con las notificaciones del sistema: verde por encima de 40%, amarillo entre 21% y 40%, rojo hasta 20%, y rayo al conectar a una fuente de alimentación.
-- Arrastra el asidero `⠿` a la izquierda de la hora para cambiar la posición; se recuerda al cerrar.
-- Pulsa `☷` a la derecha de la hora para mostrar u ocultar el menú de herramientas. Al final del menú, pulsa **Cerrar aplicación** para detener el panel flotante, quitar su notificación y cerrar la tarea de la aplicación. Los valores guardados se conservan.
-- Activa por separado dos cronómetros y dos contadores. Las herramientas se apilan debajo del reloj.
-- Cronómetros independientes con iniciar/pausar y reiniciar; cuentan horas:minutos:segundos.
-- Contadores independientes con +, − y reiniciar. No permiten valores negativos.
-- Se conservan los valores de los contadores y del cronómetro al cerrar y volver a abrir el servicio (salvo reinicio del teléfono durante un cronómetro activo).
-- Notificación permanente mientras el panel está abierto; la app permite cerrarlo.
+## Controles
+- Hora (HH:mm) y batería arriba; asidero para mover y menú para mostrar u ocultar herramientas.
+- Dos cronómetros independientes, con iniciar/pausar y reiniciar.
+- Dos temporizadores. Toca el tiempo o el engrane para abrir el teclado numérico. Introduce horas, minutos y segundos de derecha a izquierda (ejemplo: 1500 = 00:15:00). Aceptar guarda el tiempo como ajuste para próximas veces. ▶/Ⅱ inicia/pausa; ↺ vuelve al tiempo guardado.
+- Los temporizadores siguen corriendo aunque se oculten mientras el servicio esté activo. Al cerrar expresamente la aplicación se pausan; el tiempo configurado y el restante se conservan.
+- Batería: avisos al bajar a 30%, 20%, 10% y 5%; si se salta un nivel se anuncia el más crítico. Cada nivel se rearma al cargar por encima. Un aviso de batería más crítico reemplaza el anterior.
+- Las alarmas de temporizador y batería usan sonido y vibración repetidos hasta pulsar Detener alarma, desde el panel o la notificación permanente. Si hay varias alarmas simultáneas, el botón reconoce todas las alertas que se muestran.
+- El teléfono puede limitar sonido/vibración por ajustes del sistema o detener el servicio; no se garantiza supervisión con la app cerrada.
+- Botón Cerrar aplicación en el menú flotante: cierra el panel y su notificación, silencia alarmas y pausa los temporizadores.
+- WA y WB: activa "Activar avisos WA / WB" en la pantalla inicial y concede el acceso a notificaciones. Los iconos parpadean suavemente mientras existan notificaciones activas, no necesariamente mensajes sin leer. El contador representa notificaciones, no mensajes. Toca el icono para abrir la aplicación correspondiente. No se consulta ni guarda el texto de mensajes; solo el paquete y la presencia de avisos.
 
-## Crear APK gratis con GitHub
-1. Crea un repositorio nuevo de GitHub para **SuVaZu-Flotante**.
-2. Sube **el contenido** de esta carpeta (incluyendo `.github/workflows/android-apk.yml`) a la raíz de la rama `main`.
-3. Abre la pestaña **Actions** > **Crear APK SuVaZu Flotante**. Si GitHub pide habilitar Actions, habilítalo para el repositorio.
-4. Ejecuta **Run workflow** (o deja que la publicación en main lo dispare).
-5. En el resultado correcto, dentro de **Artifacts**, descarga **SuVaZu-Flotante-v0.3-APK**.
-6. Extrae el ZIP de artifacts e instala `SuVaZu-Flotante-v0.3.apk` en tu Android. El sistema puede pedir autorizar instalación de APK de esa fuente.
-7. Abre la app, toca **Mostrar panel flotante**, concede **Mostrar sobre otras aplicaciones**, regresa y vuelve a pulsar el botón.
+El acceso a notificaciones permite al sistema entregar las notificaciones de otras apps al servicio: el código ignora los paquetes distintos de WhatsApp y WhatsApp Business. No hay permiso de Internet.
+Mientras haya un temporizador activo o una alarma, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada; se libera al pausar o detener.
 
-También puedes abrir la carpeta en Android Studio, esperar la sincronización Gradle y usar **Build > Build APK(s)**.
+## APK
+En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v0.4-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v0.4.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
-## Requisitos
-- Android 8.0 o superior.
-- Conexión al compilar por primera vez para descargar Gradle y Android SDK; después la app funciona sin Internet.
-- Dispositivo Android que permita ventanas de superposición. Algunas aplicaciones sensibles pueden bloquearlas temporalmente, y algunos fabricantes restringen servicios en segundo plano.
-
-## Nota de desarrollo
-Este paquete contiene el **proyecto fuente**, no un APK ya compilado. El APK se construye gratis con GitHub Actions o Android Studio. No se han ejecutado pruebas en un teléfono real.
+APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
