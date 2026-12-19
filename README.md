@@ -1,4 +1,4 @@
-# SuVaZu Flotante · Versión 0.2
+# SuVaZu Flotante · Versión 0.3
 
 Aplicación nativa de Android (Java, sin bibliotecas comerciales). No es PWA: necesita el permiso de superposición de Android para verse sobre otras apps.
 
@@ -6,7 +6,7 @@ Aplicación nativa de Android (Java, sin bibliotecas comerciales). No es PWA: ne
 - Reloj `HH:mm` y porcentaje de batería siempre visibles al abrir el panel.
 - Batería actualizada con las notificaciones del sistema: verde por encima de 40%, amarillo entre 21% y 40%, rojo hasta 20%, y rayo al conectar a una fuente de alimentación.
 - Arrastra el asidero `⠿` a la izquierda de la hora para cambiar la posición; se recuerda al cerrar.
-- Pulsa `☷` a la derecha de la hora para mostrar u ocultar el menú de herramientas.
+- Pulsa `☷` a la derecha de la hora para mostrar u ocultar el menú de herramientas. Al final del menú, pulsa **Cerrar aplicación** para detener el panel flotante, quitar su notificación y cerrar la tarea de la aplicación. Los valores guardados se conservan.
 - Activa por separado dos cronómetros y dos contadores. Las herramientas se apilan debajo del reloj.
 - Cronómetros independientes con iniciar/pausar y reiniciar; cuentan horas:minutos:segundos.
 - Contadores independientes con +, − y reiniciar. No permiten valores negativos.
@@ -18,8 +18,8 @@ Aplicación nativa de Android (Java, sin bibliotecas comerciales). No es PWA: ne
 2. Sube **el contenido** de esta carpeta (incluyendo `.github/workflows/android-apk.yml`) a la raíz de la rama `main`.
 3. Abre la pestaña **Actions** > **Crear APK SuVaZu Flotante**. Si GitHub pide habilitar Actions, habilítalo para el repositorio.
 4. Ejecuta **Run workflow** (o deja que la publicación en main lo dispare).
-5. En el resultado correcto, dentro de **Artifacts**, descarga **SuVaZu-Flotante-v0.2-APK**.
-6. Extrae el ZIP de artifacts e instala `SuVaZu-Flotante-v0.2.apk` en tu Android. El sistema puede pedir autorizar instalación de APK de esa fuente.
+5. En el resultado correcto, dentro de **Artifacts**, descarga **SuVaZu-Flotante-v0.3-APK**.
+6. Extrae el ZIP de artifacts e instala `SuVaZu-Flotante-v0.3.apk` en tu Android. El sistema puede pedir autorizar instalación de APK de esa fuente.
 7. Abre la app, toca **Mostrar panel flotante**, concede **Mostrar sobre otras aplicaciones**, regresa y vuelve a pulsar el botón.
 
 También puedes abrir la carpeta en Android Studio, esperar la sincronización Gradle y usar **Build > Build APK(s)**.

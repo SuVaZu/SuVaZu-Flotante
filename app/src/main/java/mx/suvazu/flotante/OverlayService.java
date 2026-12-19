@@ -134,6 +134,24 @@ public class OverlayService extends Service {
             toggles[i].setOnClickListener(v->{ showing[id]=!showing[id]; prefs.edit().putBoolean("show"+id,showing[id]).apply();
                 sections[id].setVisibility(showing[id]?View.VISIBLE:View.GONE); updateToggle(id,names[id]); });
         }
+        Button close = btn("Cerrar aplicación");
+        close.setTextSize(14);
+        close.setTextColor(0xFFFFC6C6);
+        close.setBackground(bg(0xFF54343B,8));
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(-1,dp(42));
+        closeParams.topMargin=dp(5);
+        toolsMenu.addView(close,closeParams);
+        close.setOnClickListener(v -> {
+            persist();
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+            ActivityManager manager = getSystemService(ActivityManager.class);
+            if (manager != null) {
+                for (ActivityManager.AppTask task : manager.getAppTasks()) {
+                    task.finishAndRemoveTask();
+                }
+            }
+        });
         toolsMenu.setVisibility(View.GONE); panel.addView(toolsMenu);
         menu.setOnClickListener(v->{menuOpen=!menuOpen;toolsMenu.setVisibility(menuOpen?View.VISIBLE:View.GONE);});
         for(int i=0;i<2;i++) makeChrono(i);
