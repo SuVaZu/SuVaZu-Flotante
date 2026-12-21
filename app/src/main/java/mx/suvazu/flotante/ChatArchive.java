@@ -1,0 +1,92 @@
+package mx.suvazu.flotante;
+
+import android.content.SharedPreferences;
+import org.json.*;
+import java.util.*;
+
+/** Local, opt-in archive per explicitly saved favorite. Never accesses WhatsApp's database. */
+final class ChatArchive {
+    static final String ENABLED="chatHistoryEnabled";
+    private static final String PREFIX="chatArchive.";
+    private final SharedPreferences prefs;
+    private final Map<String,Log> logs=new HashMap<>();
+    private static final class Log {
+        final LinkedHashMap<String,ChatMessage> records=new LinkedHashMap<>();
+        final LinkedHashSet<String> hidden=new LinkedHashSet<>();
+        // A removed optimistic outgoing reply may reappear in a notification with a different ID.
+        final ArrayList<RemovedReply> removedReplies=new ArrayList<>();
+        long clearedAt;
+    }
+    private static final class RemovedReply {
+        final String hash;final long time;
+        RemovedReply(String h,long t){hash=h;time=t;}
+    }
+    ChatArchive(SharedPreferences p){prefs=p;}
+    boolean enabled(){return prefs.getBoolean(ENABLED,false);}
+    private Log log(String favorite){
+        Log l=logs.get(favorite);if(l!=null)return l;
+        l=new Log();
+        try{
+            JSONObject j=new JSONObject(prefs.getString(PREFIX+favorite,"{}"));l.clearedAt=j.optLong("clearedAt");
+            JSONArray entries=j.optJSONArray("messages");if(entries!=null)for(int i=0;i<entries.length();i++){
+                JSONObject m=entries.getJSONObject(i);ChatMessage c=new ChatMessage(m.getString("id"),m.optString("sender"),m.getString("text"),m.getLong("time"),m.getInt("direction"),m.optBoolean("handedOff"));l.records.put(c.id,c);
+            }
+            JSONArray hidden=j.optJSONArray("hidden");if(hidden!=null)for(int i=0;i<hidden.length();i++)l.hidden.add(hidden.getString(i));
+            JSONArray removed=j.optJSONArray("removedReplies");if(removed!=null)for(int i=0;i<removed.length();i++){JSONObject m=removed.getJSONObject(i);l.removedReplies.add(new RemovedReply(m.getString("hash"),m.getLong("time")));}
+        }catch(JSONException ignored){}
+        logs.put(favorite,l);return l;
+    }
+    private void save(String favorite,Log l){
+        try{
+            JSONArray entries=new JSONArray(),hidden=new JSONArray(),removed=new JSONArray();
+            for(ChatMessage c:l.records.values())entries.put(new JSONObject().put("id",c.id).put("sender",c.sender).put("text",c.text).put("time",c.time).put("direction",c.direction).put("handedOff",c.handedOff));
+            for(String id:l.hidden)hidden.put(id);
+            for(RemovedReply r:l.removedReplies)removed.put(new JSONObject().put("hash",r.hash).put("time",r.time));
+            prefs.edit().putString(PREFIX+favorite,new JSONObject().put("clearedAt",l.clearedAt).put("messages",entries).put("hidden",hidden).put("removedReplies",removed).toString()).apply();
+        }catch(JSONException ignored){}
+    }
+    private boolean rejected(Log l,ChatMessage m){
+        if(l.hidden.contains(m.id)||m.time<=l.clearedAt)return true;
+        if(m.direction==ChatMessage.OUT&&!m.handedOff){
+            String hash=ChatMessage.digest(m.text);
+            for(RemovedReply r:l.removedReplies)if(r.hash.equals(hash)&&Math.abs(r.time-m.time)<=120000)return true;
+        }
+        return false;
+    }
+    void ingest(String favorite,Collection<ChatMessage> messages){
+        if(!enabled()||messages.isEmpty())return;
+        Log l=log(favorite);boolean changed=false;
+        for(ChatMessage m:messages){
+            if(rejected(l,m)||l.records.containsKey(m.id))continue;
+            Iterator<ChatMessage> it=l.records.values().iterator();
+            while(it.hasNext()){ChatMessage old=it.next();if(ChatMessage.replyEcho(old,m)){it.remove();break;}}
+            l.records.put(m.id,m);changed=true;
+        }
+        if(changed)save(favorite,l);
+    }
+    void outgoing(String favorite,String text){
+        if(!enabled())return;
+        long now=System.currentTimeMillis();ChatMessage c=new ChatMessage(UUID.randomUUID().toString(),"Tú",text,now,ChatMessage.OUT,true);
+        ingest(favorite,Collections.singletonList(c));
+    }
+    List<ChatMessage> visible(String favorite,Collection<ChatMessage> current){
+        Log l=log(favorite);LinkedHashMap<String,ChatMessage> copy=new LinkedHashMap<>(l.records);
+        for(ChatMessage m:current)if(!rejected(l,m)){
+            // Avoid a duplicate pending reply even when history recording was disabled meanwhile.
+            copy.values().removeIf(old->ChatMessage.replyEcho(old,m));
+            copy.put(m.id,m);
+        }
+        ArrayList<ChatMessage> out=new ArrayList<>(copy.values());out.sort(Comparator.comparingLong(m->m.time));return out;
+    }
+    void hide(String favorite,ChatMessage m){
+        Log l=log(favorite);l.records.remove(m.id);l.hidden.add(m.id);
+        if(m.handedOff)l.removedReplies.add(new RemovedReply(ChatMessage.digest(m.text),m.time));save(favorite,l);
+    }
+    void clear(String favorite,Collection<ChatMessage> current){
+        Log l=log(favorite);
+        for(ChatMessage m:l.records.values())l.hidden.add(m.id);
+        for(ChatMessage m:current)l.hidden.add(m.id);
+        l.records.clear();l.removedReplies.clear();l.clearedAt=System.currentTimeMillis();save(favorite,l);
+    }
+    void removeFavorite(String favorite){logs.remove(favorite);prefs.edit().remove(PREFIX+favorite).apply();}
+}

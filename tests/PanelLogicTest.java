@@ -80,6 +80,20 @@ public class PanelLogicTest {
         expect(CategoryLogic.afterDelete("Menús","menús",true)==null,"explicit delete selects related response");
         expect(CategoryLogic.afterDelete("Entregas","Menús",true).equals("Entregas"),"unrelated response unaffected by deletion");
         boolean protectedGeneral=false;try{CategoryLogic.afterDelete("General","General",true);}catch(IllegalArgumentException e){protectedGeneral=true;}expect(protectedGeneral,"protect default category");
+        expect(ChatMessage.direction(false,true,false,false,false)==ChatMessage.OUT,"explicit MessagingStyle self message");
+        expect(ChatMessage.direction(true,true,true,false,true)==ChatMessage.OUT,"same self identity");
+        expect(ChatMessage.direction(true,true,false,false,true)==ChatMessage.IN,"named incoming sender");
+        expect(ChatMessage.direction(true,true,false,true,true)==ChatMessage.UNKNOWN,"ambiguous self name not guessed");
+        expect(ChatMessage.direction(false,false,false,false,false)==ChatMessage.UNKNOWN,"unknown sender not guessed");
+        String m1=ChatMessage.messageId(1000,"from","Hola",ChatMessage.IN,0);
+        expect(m1.equals(ChatMessage.messageId(1000,"from","Hola",ChatMessage.IN,0)),"reposted message ID stable");
+        expect(!m1.equals(ChatMessage.messageId(2000,"from","Hola",ChatMessage.IN,0)),"same text at new time distinct");
+        expect(!m1.equals(ChatMessage.messageId(1000,"from","Hola",ChatMessage.IN,1)),"duplicate timestamp different occurrence");
+        ChatMessage pending=new ChatMessage("local","Tú","Hola",1000,ChatMessage.OUT,true);
+        ChatMessage remote=new ChatMessage("remote","Tú","Hola",1500,ChatMessage.OUT,false);
+        expect(ChatMessage.replyEcho(pending,remote),"dedup locally handed-off reply echo");
+        expect(!ChatMessage.replyEcho(pending,new ChatMessage("incoming","Ana","Hola",1500,ChatMessage.IN,false)),"never deduplicate incoming as own reply");
+        expect(!ChatMessage.signature(java.util.Collections.singletonList(pending),"").equals(ChatMessage.signature(java.util.Collections.singletonList(remote),"")),"new notification signature");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }

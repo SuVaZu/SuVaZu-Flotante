@@ -85,7 +85,7 @@ public final class ReplyLibraryActivity extends Activity {
     }
     private void populateFilters(){
         filterRow.removeAllViews();chip("Todas","");chip("★ Favoritas","*");
-        for(String cat:library.categories())chip(cat,cat);
+        for(String cat:library.displayCategories())chip(cat,cat);
     }
     private void chip(String label,String key){
         boolean selected=filter.equals(key);Button b=button(label,selected?0xFF665431:CARD,selected?GOLD:MUTED,()->{filter=key;visibleLimit=20;populateFilters();populateList();});
@@ -123,7 +123,8 @@ public final class ReplyLibraryActivity extends Activity {
     private void manageCategories(){
         detail=false;categoryPage=true;screen("Categorías","Administrar respuestas rápidas",this::home);
         wide(root,"＋  Nueva categoría",GOLD,BG,()->editCategory(null));space(root,15);
-        for(String name:library.categories()){
+        if(library.displayCategories().isEmpty())root.addView(text("Aún no tienes categorías.",14,MUTED,false));
+        for(String name:library.displayCategories()){
             int count=library.categoryCount(name);
             LinearLayout card=column();card.setPadding(dp(14),dp(12),dp(14),dp(12));card.setBackground(bg(CARD,15));
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(11);root.addView(card,cp);
@@ -199,7 +200,7 @@ public final class ReplyLibraryActivity extends Activity {
         detail=false;categoryPage=false;screen("Editar respuesta","Texto, variantes y archivos",this::discard);
         label("NOMBRE");titleField=field(draft.name,"Ej. Menú del día",false);root.addView(titleField);
         label("CATEGORÍA");categoryField=field(draft.category,"Ej. El Parrillón",false);root.addView(categoryField);
-        ArrayList<String> cats=library.categories();if(!cats.isEmpty()){
+        ArrayList<String> cats=library.displayCategories();if(!cats.isEmpty()){
             wide(root,"Elegir categoría existente",CARD,WHITE,()->new AlertDialog.Builder(this).setTitle("Categorías").setItems(cats.toArray(new String[0]),(d,i)->categoryField.setText(cats.get(i))).show());
         }
         label("VARIANTE · opcional");variantField=field(draft.variant,"Ej. Sucursal, horario, versión",false);root.addView(variantField);

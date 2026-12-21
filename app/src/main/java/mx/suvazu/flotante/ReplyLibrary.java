@@ -20,7 +20,7 @@ final class ReplyLibrary {
         static Attachment parse(JSONObject j)throws JSONException{return new Attachment(j.getString("id"),j.getString("name"),j.getString("mime"),j.optLong("size"));}
     }
     static final class Entry {
-        String id=UUID.randomUUID().toString(),name="",category="General",variant="",body="";
+        String id=UUID.randomUUID().toString(),name="",category="",variant="",body="";
         boolean favorite;
         final ArrayList<Attachment> files=new ArrayList<>();
         String label(){return variant.trim().isEmpty()?name:name+" · "+variant;}
@@ -35,9 +35,12 @@ final class ReplyLibrary {
     private final SharedPreferences prefs;
     ReplyLibrary(Context c){app=c.getApplicationContext();prefs=app.getSharedPreferences("flotante",Context.MODE_PRIVATE);
         if(!prefs.contains("replyLibrary")){
-            ArrayList<Entry> a=new ArrayList<>();String[] defaults=MessageLogic.defaults();
-            String[] labels={"Confirmación","En camino","Recolección","Llegada"},cats={"Confirmaciones","En camino","Recolección","Entregas"};
-            for(int i=0;i<defaults.length;i++){String body=prefs.getString("quickReply"+i,defaults[i]);if(body.trim().isEmpty())continue;Entry e=new Entry();e.name=labels[i];e.category=cats[i];e.body=body;e.favorite=true;a.add(e);}
+            ArrayList<Entry> a=new ArrayList<>();
+            // Fresh installs have no suggested responses. Only migrate explicitly saved legacy drafts.
+            for(int i=0;i<4;i++)if(prefs.contains("quickReply"+i)){
+                String body=prefs.getString("quickReply"+i,"");if(body.trim().isEmpty())continue;
+                Entry e=new Entry();e.name="Respuesta "+(i+1);e.category=CategoryLogic.GENERAL;e.body=body;a.add(e);
+            }
             saveState(a,categoryNames(a));
         }
     }
@@ -78,6 +81,8 @@ final class ReplyLibrary {
     }
     void cleanup(Collection<Attachment> candidates){HashSet<String> used=new HashSet<>();for(Entry e:load())for(Attachment f:e.files)used.add(f.id);for(Attachment f:candidates)if(!used.contains(f.id))file(app,f.id).delete();}
     ArrayList<String> categories(){return categoryNames(load());}
+    // General is an internal fallback, not a suggested category shown in an empty library.
+    ArrayList<String> displayCategories(){ArrayList<String> names=categories();if(categoryCount(CategoryLogic.GENERAL)==0)names.removeIf(c->CategoryLogic.same(c,CategoryLogic.GENERAL));return names;}
     int categoryCount(String name){int count=0;for(Entry e:load())if(CategoryLogic.same(e.category,name))count++;return count;}
     String createCategory(String input){
         ArrayList<Entry> a=load();ArrayList<String> cats=categoryNames(a);

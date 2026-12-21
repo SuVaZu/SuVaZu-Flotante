@@ -9,7 +9,7 @@ import android.service.notification.StatusBarNotification;
 import java.util.*;
 
 /** Counts are available with notification permission; message previews are explicitly opt-in.
- * No message, draft or notification content is written to disk or transmitted by this service. */
+ * Only explicitly enabled favorite history may be saved by OverlayService; this listener does not write messages to disk. */
 public class WhatsAppNotifications extends NotificationListenerService {
     public static final String WA="com.whatsapp",WB="com.whatsapp.w4b";
     public static final String PREVIEW="messagePreview";
@@ -24,15 +24,18 @@ public class WhatsAppNotifications extends NotificationListenerService {
     private static volatile List<Conversation> conversations=Collections.emptyList();
 
     static final class Conversation {
-        final String id,key,pkg,title,body,revision;
+        final String id,key,pkg,title,body,revision,messageRevision,peerPhone;
+        final List<ChatMessage> messages;
         final boolean summary;
         final long posted;
         private final PendingIntent open,reply;
         private final RemoteInput input;
-        Conversation(String id,String key,String pkg,String title,String body,boolean summary,long posted,PendingIntent open,PendingIntent reply,RemoteInput input) {
+        Conversation(String id,String key,String pkg,String title,String body,boolean summary,long posted,PendingIntent open,PendingIntent reply,RemoteInput input,List<ChatMessage> messages,String peerPhone) {
             this.id=id;this.key=key;this.pkg=pkg;this.title=title;this.body=body;
             this.summary=summary;this.posted=posted;this.open=open;this.reply=reply;this.input=input;
+            this.messages=Collections.unmodifiableList(new ArrayList<>(messages));this.peerPhone=peerPhone;
             revision=posted+":"+title.hashCode()+":"+body.hashCode();
+            messageRevision=ChatMessage.signature(messages,body+":"+posted);
         }
         boolean canReply(){return !summary&&reply!=null&&input!=null;}
         String app(){return WA.equals(pkg)?"WA":"WB";}
@@ -88,6 +91,11 @@ public class WhatsAppNotifications extends NotificationListenerService {
     }
     private static String string(Object o){return o instanceof CharSequence?o.toString():"";}
     private static String bounded(String s,int max){return s.length()<=max?s:s.substring(0,max)+"…";}
+    private static String personIdentity(Person p){
+        if(Build.VERSION.SDK_INT<28||p==null)return "";
+        String key=p.getKey();if(key!=null&&!key.isEmpty())return "key:"+key;
+        String uri=p.getUri();return uri==null||uri.isEmpty()?"":"uri:"+uri;
+    }
     private Conversation parse(StatusBarNotification s,boolean summary){
         Notification n=s.getNotification();Bundle b=n.extras;
         if(b==null)return null;
@@ -111,29 +119,51 @@ public class WhatsAppNotifications extends NotificationListenerService {
         Parcelable[] raw=b.getParcelableArray(Notification.EXTRA_MESSAGES);
         boolean message=Notification.CATEGORY_MESSAGE.equals(n.category)||raw!=null||reply!=null||b.containsKey(Notification.EXTRA_CONVERSATION_TITLE);
         if(!summary&&!message)return null;
-        StringBuilder body=new StringBuilder();
+        ArrayList<ChatMessage> messages=new ArrayList<>();StringBuilder body=new StringBuilder();
+        String selfName=string(b.get(Notification.EXTRA_SELF_DISPLAY_NAME)),selfIdentity="";
+        if(Build.VERSION.SDK_INT>=28){Object o=b.get(Notification.EXTRA_MESSAGING_PERSON);if(o instanceof Person){Person self=(Person)o;selfName=string(self.getName());selfIdentity=personIdentity(self);}}
+        boolean selfKnown=!selfName.isEmpty()||!selfIdentity.isEmpty();
+        String incomingName="",peerPhone="";HashSet<String> phones=new HashSet<>();
+        HashMap<String,Integer> occurrences=new HashMap<>();
         if(raw!=null&&!summary){
-            for(int i=Math.max(0,raw.length-6);i<raw.length;i++){
+            for(int i=Math.max(0,raw.length-40);i<raw.length;i++){
                 if(!(raw[i] instanceof Bundle))continue;
                 Bundle m=(Bundle)raw[i];String text=string(m.get("text"));
+                if(text.isEmpty()){String mime=string(m.get("type"));if(mime.startsWith("image/"))text="Imagen recibida (sin vista previa)";else if(!mime.isEmpty())text="Archivo adjunto (sin vista previa)";}
                 if(text.isEmpty())continue;
-                String sender=string(m.get("sender"));
-                if(Build.VERSION.SDK_INT>=28){
-                    Object person=m.get("sender_person");
-                    if(person instanceof Person)sender=string(((Person)person).getName());
-                }
-                if(body.length()>0)body.append("\n\n");
-                if(!sender.isEmpty()&&!sender.equals(title))body.append(bounded(sender,120)).append(": ");
-                body.append(bounded(text,2000));
+                String sender=string(m.get("sender")),identity="",phone="";
+                boolean hasSender=!sender.isEmpty();
+                if(Build.VERSION.SDK_INT>=28){Object person=m.get("sender_person");if(person instanceof Person){
+                    Person who=(Person)person;hasSender=true;String name=string(who.getName());if(!name.isEmpty())sender=name;identity=personIdentity(who);
+                    String uri=who.getUri();if(uri!=null&&uri.startsWith("tel:"))phone=ReplyLogic.phone(uri.substring(4));
+                }}
+                boolean sameSelf=!identity.isEmpty()&&identity.equals(selfIdentity);
+                boolean ambiguousSelf=!selfName.isEmpty()&&selfName.equalsIgnoreCase(sender)&&!sameSelf;
+                int direction=ChatMessage.direction(hasSender,selfKnown,sameSelf,ambiguousSelf,!sender.isEmpty());
+                if(direction==ChatMessage.IN){incomingName=bounded(sender,120);if(!phone.isEmpty())phones.add(phone);}
+                long time=m.getLong("time",s.getPostTime());if(time<=0)time=s.getPostTime();
+                text=bounded(text,4000);
+                String identityForId=!identity.isEmpty()?identity:sender;
+                String base=ChatMessage.messageId(time,identityForId,text,direction,0);
+                int occurrence=occurrences.getOrDefault(base,0);occurrences.put(base,occurrence+1);
+                String id=ChatMessage.messageId(time,identityForId,text,direction,occurrence);
+                messages.add(new ChatMessage(id,bounded(sender,120),text,time,direction,false));
             }
         }
-        if(body.length()==0&&!summary){
-            String text=string(b.get(Notification.EXTRA_BIG_TEXT));
-            if(text.isEmpty())text=string(b.get(Notification.EXTRA_TEXT));
-            if(text.isEmpty()){
-                CharSequence[] lines=b.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
-                if(lines!=null)for(CharSequence line:lines){if(body.length()>0)body.append("\n");body.append(line);}
-            }else body.append(text);
+        if(!summary&&messages.isEmpty()){
+            String text=string(b.get(Notification.EXTRA_BIG_TEXT));if(text.isEmpty())text=string(b.get(Notification.EXTRA_TEXT));
+            if(text.isEmpty()){CharSequence[] lines=b.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);if(lines!=null){StringBuilder all=new StringBuilder();for(CharSequence line:lines){if(all.length()>0)all.append("\n");all.append(line);}text=all.toString();}}
+            if(!text.isEmpty()){text=bounded(text,10000);long time=s.getPostTime();messages.add(new ChatMessage(ChatMessage.messageId(time,"",text,ChatMessage.UNKNOWN,0),"",text,time,ChatMessage.UNKNOWN,false));}
+        }
+        if(!summary){
+            String conversationTitle=string(b.get(Notification.EXTRA_CONVERSATION_TITLE));
+            boolean ownLabel=title.equalsIgnoreCase("Tú")||title.equalsIgnoreCase("You")||!selfName.isEmpty()&&title.equalsIgnoreCase(selfName);
+            boolean generic=title.equals("WhatsApp")||title.equals("WhatsApp Business");
+            if(!b.getBoolean("android.isGroupConversation",false)&&(ownLabel||generic)&&!incomingName.isEmpty())title=incomingName;
+            else if(ownLabel&&!b.getBoolean("android.isGroupConversation",false))title="Conversación";
+            peerPhone=ReplyLogic.phone(title);
+            if(peerPhone.isEmpty()&&b.containsKey("android.isGroupConversation")&&!b.getBoolean("android.isGroupConversation")&&phones.size()==1)peerPhone=phones.iterator().next();
+            for(ChatMessage m:messages){if(body.length()>0)body.append("\n\n");body.append(m.label()).append(": ").append(m.text);}
         }
         if(summary){title=WA.equals(pkg)?"WhatsApp · avisos agrupados":"WB · avisos agrupados";body.setLength(0);body.append("Android no separó estas conversaciones. Abre la aplicación.");}
         else if(body.length()==0)body.append("Vista previa no disponible. Abre la conversación.");
@@ -141,7 +171,7 @@ public class WhatsAppNotifications extends NotificationListenerService {
         String id=MessageLogic.identity(pkg,shortcut,s.getKey());
         PendingIntent open=n.contentIntent;
         if(open!=null&&!pkg.equals(open.getCreatorPackage()))open=null;
-        return new Conversation(id,s.getKey(),pkg,title,bounded(body.toString(),10000),summary,s.getPostTime(),open,reply,input);
+        return new Conversation(id,s.getKey(),pkg,title,bounded(body.toString(),10000),summary,s.getPostTime(),open,reply,input,messages,peerPhone);
     }
     private void publish(){
         int wa=0,wb=0,ws=0,bs=0;
@@ -160,6 +190,7 @@ public class WhatsAppNotifications extends NotificationListenerService {
         ArrayList<Conversation> ordered=new ArrayList<>();
         for(Conversation previous:conversations){Conversation c=next.remove(previous.id);if(c!=null)ordered.add(c);}
         ordered.addAll(next.values());conversations=Collections.unmodifiableList(ordered);
+        OverlayService.captureAvailable(conversations);
     }
     @Override public void onListenerConnected(){super.onListenerConnected();instance=this;connected=true;readError=false;refresh();}
     @Override public void onListenerDisconnected(){

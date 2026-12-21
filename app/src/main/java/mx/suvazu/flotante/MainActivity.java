@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
         replies.setOnClickListener(v->startActivity(new Intent(this,ReplyLibraryActivity.class)));
         LinearLayout.LayoutParams replyP=new LinearLayout.LayoutParams(-1,-2);replyP.topMargin=dp(12);root.addView(replies,replyP);
         View spacer=new View(this);root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        TextView version=text("Versión 1.0",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
+        TextView version=text("Versión 1.1",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
         root.addView(version,new LinearLayout.LayoutParams(-1,-2));
     }
     private void renderPermissions(){
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
         android.widget.CheckBox preview=new android.widget.CheckBox(this);preview.setText("Ver mensajes y responder");preview.setTextColor(WHITE);
         preview.setButtonTintList(ColorStateList.valueOf(GREEN));preview.setChecked(WhatsAppNotifications.previewEnabled(this));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(16);root.addView(preview,p);
-        TextView info=text("Lee las vistas previas disponibles de WA/WB solo mientras el flotante esté activo y desbloqueado. No guarda conversaciones.",13,MUTED,false);root.addView(info);
+        TextView info=text("Lee las vistas previas disponibles de WA/WB solo mientras el flotante esté activo y desbloqueado. El historial local de favoritos se activa por separado en Ajustes.",13,MUTED,false);root.addView(info);
         preview.setOnCheckedChangeListener((v,on)->{
             getSharedPreferences("flotante",MODE_PRIVATE).edit().putBoolean(WhatsAppNotifications.PREVIEW,on).apply();
             WhatsAppNotifications.maintain(this,true);
