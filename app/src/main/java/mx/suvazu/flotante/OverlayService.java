@@ -33,7 +33,10 @@ public class OverlayService extends Service {
     private WindowManager.LayoutParams lp;
     private LinearLayout panel, toolsMenu, body, alertPanel, noticeRow, header, timeOptions, utilityPanel;
     private TextView drag, noticeStatus;
-    private Button menu, lampButton, quickNoteButton, pinButton;
+    private Button menu, lampButton, pinButton;
+    private HorizontalScrollView quickNoteStrip;
+    private LinearLayout quickNoteButtons;
+    private int quickNoteIndex=-1;
     private ScrollView quickNoteScroll;
     private LinearLayout quickNoteContent;
     private EditText noteField;
@@ -292,12 +295,14 @@ public class OverlayService extends Service {
         battery.setSingleLine(true);
         header.addView(battery,new LinearLayout.LayoutParams(dp(64),dp(44)));
         menu=btn("☷"); header.addView(menu,new LinearLayout.LayoutParams(dp(43),dp(43)));
-        quickNoteButton=btn("▤"); quickNoteButton.setTextColor(0xFFFFD36B);
-        quickNoteButton.setContentDescription("Mostrar nota activa");
-        LinearLayout.LayoutParams quickParams=new LinearLayout.LayoutParams(dp(42),dp(38));
-        quickParams.leftMargin=dp(3);
-        header.addView(quickNoteButton,quickParams);quickNoteButton.setVisibility(View.GONE);
-        quickNoteButton.setOnClickListener(v->toggleQuickNote());
+        quickNoteStrip=new HorizontalScrollView(this);
+        quickNoteStrip.setHorizontalScrollBarEnabled(false);
+        quickNoteStrip.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        quickNoteButtons=row();
+        quickNoteButtons.setGravity(Gravity.CENTER_VERTICAL);
+        quickNoteStrip.addView(quickNoteButtons,new HorizontalScrollView.LayoutParams(-2,-2));
+        header.addView(quickNoteStrip,new LinearLayout.LayoutParams(0,dp(40),1));
+        quickNoteStrip.setVisibility(View.GONE);
         panel.addView(header);
         makeNoticeRow();
         makeAlarmPanel();
@@ -407,32 +412,50 @@ public class OverlayService extends Service {
     private void setCompact(boolean value) {
         finishTyping();
         if(noteEditing){noteEditing=false;if(utility==2)drawUtility();}
-        compact=value;quickNoteOpen=false;
+        compact=value;quickNoteOpen=false;quickNoteIndex=-1;
         applyPanelMode();
         prefs.edit().putBoolean("compact",value).apply();
     }
     private void applyPanelMode(){
         if(lp==null)return;
-        boolean hasNote=notes.active()!=null;
-        if(!hasNote)quickNoteOpen=false;
+        java.util.ArrayList<Integer> activeNotes=notes.activeIndices();
+        boolean hasNote=!activeNotes.isEmpty();
+        if(notes.activeAt(quickNoteIndex)==null){quickNoteOpen=false;quickNoteIndex=-1;}
         clock.setVisibility(compact?View.GONE:View.VISIBLE);
         battery.setVisibility(compact?View.GONE:View.VISIBLE);
         menu.setVisibility(compact?View.GONE:View.VISIBLE);
-        quickNoteButton.setVisibility(compact&&hasNote?View.VISIBLE:View.GONE);
-        quickNoteButton.setBackground(bg(quickNoteOpen?0xFF68562F:0xFF3A4855,8));
-        quickNoteButton.setContentDescription(quickNoteOpen?"Ocultar nota activa":"Mostrar nota activa");
+        quickNoteStrip.setVisibility(compact&&hasNote?View.VISIBLE:View.GONE);
+        if(compact&&hasNote)renderQuickNoteButtons(activeNotes);
         bodyScroll.setVisibility(compact?View.GONE:View.VISIBLE);
         quickNoteScroll.setVisibility(compact&&quickNoteOpen?View.VISIBLE:View.GONE);
         boolean tiny=compact&&!quickNoteOpen;
         panel.setPadding(dp(tiny?2:9),dp(tiny?2:7),dp(tiny?2:9),dp(tiny?2:9));
         panel.setBackground(bg(0xEE202B35,tiny?10:16));
         drag.getLayoutParams().height=dp(compact?38:47); drag.requestLayout();
-        int desired=tiny?(hasNote?86:41):(!compact&&utility==1?350:290);
+        // More buttons than fit are accessible by swiping sideways.
+        int desired=tiny?Math.min(290,41+54*Math.min(5,activeNotes.size())):(!compact&&utility==1?350:290);
         lp.width=Math.min(dp(desired),screenWidth());
-        // Other time tools keep running without taking space under the expanded calculator.
         for(int i=0;i<4;i++)if(sections[i]!=null)sections[i].setVisibility(showing[i]&&utility!=1?View.VISIBLE:View.GONE);
         alertPanel.setVisibility(hasAlarm()&&!compact?View.VISIBLE:View.GONE);
         refreshNotices(); constrainPosition();wm.updateViewLayout(panel,lp);
+    }
+    private void renderQuickNoteButtons(java.util.List<Integer> activeNotes){
+        int oldScroll=quickNoteStrip.getScrollX();
+        quickNoteButtons.removeAllViews();
+        for(int position:activeNotes){
+            final int id=position;
+            boolean selected=quickNoteOpen&&quickNoteIndex==id;
+            Button note=btn("▤ "+(id+1));
+            note.setTextColor(0xFFFFD36B);note.setTextSize(15);
+            note.setSingleLine(true);
+            note.setAutoSizeTextTypeUniformWithConfiguration(10,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            note.setBackground(bg(selected?0xFF68562F:0xFF3A4855,8));
+            note.setContentDescription((selected?"Ocultar nota ":"Mostrar nota ")+(id+1));
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(51),dp(38));p.leftMargin=dp(3);
+            quickNoteButtons.addView(note,p);
+            note.setOnClickListener(v->toggleQuickNote(id));
+        }
+        quickNoteStrip.post(()->quickNoteStrip.scrollTo(oldScroll,0));
     }
     private int screenWidth(){
         if(Build.VERSION.SDK_INT>=30){
@@ -442,24 +465,23 @@ public class OverlayService extends Service {
         }
         android.util.DisplayMetrics dm=new android.util.DisplayMetrics();wm.getDefaultDisplay().getMetrics(dm);return dm.widthPixels;
     }
-    private void toggleQuickNote(){
-        if(!compact || notes.active()==null)return;
-        quickNoteOpen=!quickNoteOpen;
-        if(quickNoteOpen)drawQuickNote();
+    private void toggleQuickNote(int position){
+        if(!compact||notes.activeAt(position)==null)return;
+        if(quickNoteOpen&&quickNoteIndex==position){quickNoteOpen=false;quickNoteIndex=-1;}
+        else{quickNoteOpen=true;quickNoteIndex=position;drawQuickNote();}
         applyPanelMode();
     }
     private void drawQuickNote(){
         quickNoteContent.removeAllViews();
-        NotesStore.Note n=notes.active();if(n==null)return;
+        NotesStore.Note n=notes.activeAt(quickNoteIndex);if(n==null)return;
         LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label=txt("NOTA ACTIVA",12,0xFFFFD36B,true);
+        TextView label=txt("NOTA "+(quickNoteIndex+1),12,0xFFFFD36B,true);
         top.addView(label,new LinearLayout.LayoutParams(0,dp(37),1));
-        Button hide=smallButton("✕",this::toggleQuickNote);
+        Button hide=smallButton("✕",()->toggleQuickNote(quickNoteIndex));
         top.addView(hide,new LinearLayout.LayoutParams(dp(42),dp(37)));quickNoteContent.addView(top);
         TextView content=makeNoteText(n.text);
         quickNoteContent.addView(content,new LinearLayout.LayoutParams(-1,-2));
-        // Only the note is displayed. No edit fields, keyboard or other tools.
-        quickNoteScroll.scrollTo(0,0);
+        quickNoteScroll.post(()->quickNoteScroll.scrollTo(0,0));
     }
     private Button toolTile(LinearLayout parent,String symbol,String name,Runnable action) {
         Button b=btn(symbol+"\n"+name); b.setTextSize(12); b.setGravity(Gravity.CENTER);
@@ -482,7 +504,7 @@ public class OverlayService extends Service {
     private void toggleLamp() {
         finishTyping();
         if(checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
-            Intent i=new Intent(this,MainActivity.class).putExtra("torchPermission",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent i=new Intent(this,MainActivity.class).putExtra("torchPermission",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
             try { startActivity(i); }catch(RuntimeException e){toast("Concede permiso de cámara desde la app");}
             return;
         }
@@ -617,7 +639,7 @@ public class OverlayService extends Service {
                 ClipData clip=cm.getPrimaryClip();
                 if(clip==null || clip.getItemCount()==0){toast("No hay texto copiado. Mantén pulsado el campo para pegar.");return;}
                 CharSequence value=clip.getItemAt(0).getText();
-                if(value==null || value.length()==0){toast("Copia texto desde WhatsApp");return;}
+                if(value==null || value.length()==0){toast("Copia texto para pegar");return;}
                 String pasted=value.toString();
                 String updated;
                 if(wasEditing){
@@ -633,7 +655,7 @@ public class OverlayService extends Service {
     }
     private void updatePinButton(){
         if(pinButton==null)return;
-        boolean pinned=notes.activeIndex==notes.index && notes.active()!=null;
+        boolean pinned=notes.activeAt(notes.index)!=null;
         pinButton.setText(pinned?"✓ Activa":"Activar");
         pinButton.setTextColor(pinned?0xFFFFD36B:Color.WHITE);
         pinButton.setBackground(bg(pinned?0xFF68562F:0xFF3A4855,8));
@@ -659,7 +681,7 @@ public class OverlayService extends Service {
         if(noteEditing){
             EditText field=new EditText(this);noteField=field;
             field.setTextColor(Color.WHITE);field.setHintTextColor(0xFFB9C7D0);
-            field.setTextSize(notes.fontSize);field.setText(note.text);field.setHint("Pega o escribe tu nota");
+            field.setTextSize(notes.fontSize);field.setText(note.text);field.setHint("Editar o pegar");
             field.setGravity(Gravity.TOP|Gravity.START);field.setPadding(dp(11),dp(10),dp(11),dp(10));
             field.setBackground(bg(0xFF152028,10));field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             field.setSingleLine(false);field.setHorizontallyScrolling(false);field.setMinLines(4);field.setMaxLines(9);
@@ -675,7 +697,7 @@ public class OverlayService extends Service {
             });
             utilityPanel.addView(field,new LinearLayout.LayoutParams(-1,-2));
         }else{
-            noteView=makeNoteText(NoteLogic.hasText(note.text)?note.text:"Pega texto de WhatsApp");
+            noteView=makeNoteText(NoteLogic.hasText(note.text)?note.text:"Editar o pegar");
             if(!NoteLogic.hasText(note.text))noteView.setTextColor(0xFFB9C7D0);
             noteView.setMinHeight(dp(94));
             utilityPanel.addView(noteView,new LinearLayout.LayoutParams(-1,-2));
@@ -698,9 +720,10 @@ public class OverlayService extends Service {
     }
     private void drawSettings(){
         noticeStatus=txt(WhatsAppNotifications.status(this),14,0xFF90E0AA,true);utilityPanel.addView(noticeStatus);
-        addWide(utilityPanel,"Permiso de WA / WB",()->{
-            try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
-            catch(Exception e){toast("Abre acceso a notificaciones en ajustes");}
+        addWide(utilityPanel,"Permisos",()->{
+            try{startActivity(new Intent(this,MainActivity.class).putExtra(MainActivity.EXTRA_PERMISSIONS,true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));}
+            catch(Exception e){toast("Abre SuVaZu Flotante para revisar permisos");}
         });
         addWide(utilityPanel,"Reconectar",()->{WhatsAppNotifications.maintain(this,true);refreshNotices();});
         addWide(utilityPanel,"Probar parpadeo (8 s)",()->{testNoticeUntil=SystemClock.elapsedRealtime()+8000;refreshNotices();});

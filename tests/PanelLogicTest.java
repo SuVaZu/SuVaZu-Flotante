@@ -43,6 +43,13 @@ public class PanelLogicTest {
         expect(NoteLogic.afterDelete(2,2)==-1,"active note removed");
         expect(NoteLogic.afterDelete(1,2)==1,"active note unchanged");
         expect(NoteLogic.clampFont(50)==30 && NoteLogic.clampFont(1)==14,"font bounds");
+        boolean note1=NoteLogic.activeAfterEdit(false,"","Pedido 1",false);
+        boolean note2=NoteLogic.activeAfterEdit(false,"","Pedido 2",true);
+        expect(note1&&note2,"multiple notes active independently");
+        note1=NoteLogic.activeAfterEdit(note1,"Pedido 1","",false);
+        expect(!note1&&note2,"clearing one note leaves other active");
+        expect(!NoteLogic.activeAfterEdit(false,"old","edited",false),"inactive note stays inactive until explicit activation");
+        expect(NoteLogic.activeAfterEdit(false,"old","pasted",true),"paste activates note");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }

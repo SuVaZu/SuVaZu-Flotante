@@ -12,6 +12,10 @@ final class NoteLogic {
     static int afterDelete(int active,int removed){
         return active==removed?-1:active>removed?active-1:active;
     }
+    // New notes activate as soon as text is entered; existing notes can be toggled independently.
+    static boolean activeAfterEdit(boolean active,String before,String after,boolean explicitActivate){
+        return hasText(after) && (active || explicitActivate || !hasText(before));
+    }
     static int clampFont(int value){return Math.max(14,Math.min(30,value));}
     static String legacy(String title,String amount,String[] items,String draft){
         String out=hasText(title)?title:"";
