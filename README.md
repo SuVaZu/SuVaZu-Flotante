@@ -1,4 +1,4 @@
-# SuVaZu Flotante · Versión 0.9
+# SuVaZu Flotante · Versión 1.0
 
 Aplicación Android nativa sin conexión a Internet.
 
@@ -17,7 +17,7 @@ El acceso a notificaciones permite al sistema entregar las notificaciones de otr
 Mientras haya un temporizador activo o una alarma, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada; se libera al pausar o detener.
 
 ## APK
-En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v0.9-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v0.9.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
+En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v1.0-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v1.0.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
 APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
 
@@ -50,3 +50,10 @@ APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones
 - Campos dinámicos: {nombre}, {tiempo}, {importe}, {dirección} o un campo propio escrito entre llaves. Completar mensaje resuelve los campos; puedes ajustar la vista previa antes de copiar, compartir o usar texto en el chat.
 - Archivos: elige hasta 12 imágenes/PDF por respuesta desde el selector de Android (25 MB por archivo). Se copian a almacenamiento privado de la app y se comparten mediante permisos temporales de lectura, sin permisos generales de almacenamiento ni de Internet. El menú Compartir de Android permite elegir la aplicación y destinatario; algunas apps podrían manejar el texto/adjuntos por separado. La respuesta directa de WA/WB continúa limitada a texto y notificaciones compatibles; nunca adjunta archivos automáticamente.
 - Al desinstalar se pierden los archivos y datos locales. APK de prueba: firma de depuración distinta de las versiones anteriores.
+
+
+## Novedades 1.0
+- En Respuestas rápidas → Administrar categorías: crea categorías incluso vacías, consulta su cantidad de respuestas, renómbralas o elimínalas.
+- Eliminar una categoría con contenido permite trasladar todas sus respuestas (incluidos archivos, favoritos, variantes y campos) a General o borrarlas definitivamente con confirmación. Los archivos que siguen referenciados por otras respuestas se conservan.
+- General es la categoría predeterminada protegida. Desde el menú ⋯ de cada respuesta puedes moverla a otra categoría sin editar su contenido.
+- Se conservan categorías y respuestas de la 0.9 cuando Android mantiene los datos de la instalación. No se permite duplicar nombres de categorías, independientemente de mayúsculas y minúsculas.

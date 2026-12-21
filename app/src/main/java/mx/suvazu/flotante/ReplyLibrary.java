@@ -27,7 +27,7 @@ final class ReplyLibrary {
         Entry duplicate(){Entry e=new Entry();e.name=name;e.category=category;e.variant=variant;e.body=body;e.favorite=favorite;e.files.addAll(files);return e;}
         JSONObject json()throws JSONException{JSONArray a=new JSONArray();for(Attachment f:files)a.put(f.json());return new JSONObject().put("id",id).put("name",name).put("category",category).put("variant",variant).put("body",body).put("favorite",favorite).put("files",a);}
         static Entry parse(JSONObject j)throws JSONException{
-            Entry e=new Entry();e.id=j.getString("id");e.name=j.getString("name");e.category=j.optString("category","General");e.variant=j.optString("variant");e.body=j.optString("body");e.favorite=j.optBoolean("favorite");
+            Entry e=new Entry();e.id=j.getString("id");e.name=j.getString("name");e.category=CategoryLogic.normalize(j.optString("category","General"));e.variant=j.optString("variant");e.body=j.optString("body");e.favorite=j.optBoolean("favorite");
             JSONArray files=j.optJSONArray("files");if(files!=null)for(int i=0;i<files.length();i++)e.files.add(Attachment.parse(files.getJSONObject(i)));return e;
         }
     }
@@ -38,21 +38,83 @@ final class ReplyLibrary {
             ArrayList<Entry> a=new ArrayList<>();String[] defaults=MessageLogic.defaults();
             String[] labels={"Confirmación","En camino","Recolección","Llegada"},cats={"Confirmaciones","En camino","Recolección","Entregas"};
             for(int i=0;i<defaults.length;i++){String body=prefs.getString("quickReply"+i,defaults[i]);if(body.trim().isEmpty())continue;Entry e=new Entry();e.name=labels[i];e.category=cats[i];e.body=body;e.favorite=true;a.add(e);}
-            saveAll(a);
+            saveState(a,categoryNames(a));
         }
     }
     ArrayList<Entry> load(){ArrayList<Entry> a=new ArrayList<>();try{JSONArray j=new JSONArray(prefs.getString("replyLibrary","[]"));for(int i=0;i<j.length();i++)a.add(Entry.parse(j.getJSONObject(i)));}catch(JSONException ignored){}return a;}
-    void saveAll(List<Entry> a){JSONArray j=new JSONArray();for(Entry e:a)try{j.put(e.json());}catch(JSONException ignored){}prefs.edit().putString("replyLibrary",j.toString()).apply();}
-    Entry get(String id){for(Entry e:load())if(e.id.equals(id))return e;return null;}
-    void put(Entry e){ArrayList<Entry> a=load();int index=-1;for(int i=0;i<a.size();i++)if(a.get(i).id.equals(e.id)){index=i;break;}
-        if(index>=0){Entry old=a.set(index,e);saveAll(a);cleanup(old.files);}else{a.add(e);saveAll(a);}
+    private ArrayList<String> storedCategories(){
+        ArrayList<String> out=new ArrayList<>();
+        try{JSONArray j=new JSONArray(prefs.getString("replyCategories","[]"));for(int i=0;i<j.length();i++)out.add(j.getString(i));}catch(JSONException ignored){}
+        return out;
     }
-    void delete(Entry e){ArrayList<Entry> a=load();a.removeIf(x->x.id.equals(e.id));saveAll(a);cleanup(e.files);}
+    private ArrayList<String> categoryNames(List<Entry> entries){
+        ArrayList<String> names=new ArrayList<>();for(Entry e:entries)names.add(e.category);
+        return CategoryLogic.known(storedCategories(),names);
+    }
+    private void saveState(List<Entry> a,Collection<String> categories){
+        JSONArray j=new JSONArray(),cats=new JSONArray();
+        ArrayList<String> entryNames=new ArrayList<>();for(Entry e:a)entryNames.add(e.category);
+        ArrayList<String> names=CategoryLogic.known(categories,entryNames);
+        for(String name:names)cats.put(name);
+        for(Entry e:a)try{
+            String canonical=CategoryLogic.find(names,e.category);
+            e.category=canonical==null?CategoryLogic.GENERAL:canonical;
+            j.put(e.json());
+        }catch(JSONException ex){throw new IllegalStateException("No se pudo guardar la respuesta",ex);}
+        prefs.edit().putString("replyCategories",cats.toString()).putString("replyLibrary",j.toString()).apply();
+    }
+    Entry get(String id){for(Entry e:load())if(e.id.equals(id))return e;return null;}
+    void put(Entry e){
+        ArrayList<Entry> a=load();ArrayList<String> cats=categoryNames(a);
+        e.category=CategoryLogic.normalize(e.category);
+        String canonical=CategoryLogic.find(cats,e.category);
+        if(canonical!=null)e.category=canonical;else cats.add(e.category);
+        int index=-1;for(int i=0;i<a.size();i++)if(a.get(i).id.equals(e.id)){index=i;break;}
+        if(index>=0){Entry old=a.set(index,e);saveState(a,cats);cleanup(old.files);}else{a.add(e);saveState(a,cats);}
+    }
+    void delete(Entry e){
+        ArrayList<Entry> a=load();ArrayList<String> cats=categoryNames(a);
+        a.removeIf(x->x.id.equals(e.id));saveState(a,cats);cleanup(e.files);
+    }
     void cleanup(Collection<Attachment> candidates){HashSet<String> used=new HashSet<>();for(Entry e:load())for(Attachment f:e.files)used.add(f.id);for(Attachment f:candidates)if(!used.contains(f.id))file(app,f.id).delete();}
-    ArrayList<String> categories(){TreeSet<String> set=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);for(Entry e:load())set.add(e.category);return new ArrayList<>(set);}
+    ArrayList<String> categories(){return categoryNames(load());}
+    int categoryCount(String name){int count=0;for(Entry e:load())if(CategoryLogic.same(e.category,name))count++;return count;}
+    String createCategory(String input){
+        ArrayList<Entry> a=load();ArrayList<String> cats=categoryNames(a);
+        String name=CategoryLogic.createName(cats,input);
+        cats.add(name);saveState(a,cats);return name;
+    }
+    String renameCategory(String source,String input){
+        ArrayList<Entry> a=load();ArrayList<String> cats=categoryNames(a);
+        String name=CategoryLogic.renameName(cats,source,input);
+        cats.removeIf(c->CategoryLogic.same(c,source));cats.add(name);
+        for(Entry e:a)e.category=CategoryLogic.afterRename(e.category,source,name);
+        saveState(a,cats);return name;
+    }
+    int deleteCategory(String name,boolean deleteResponses){
+        ArrayList<Entry> a=load();ArrayList<String> cats=categoryNames(a);
+        if(CategoryLogic.same(name,CategoryLogic.GENERAL))throw new IllegalArgumentException("General no se puede eliminar");
+        if(CategoryLogic.find(cats,name)==null)throw new IllegalArgumentException("La categoría ya no existe");
+        cats.removeIf(c->CategoryLogic.same(c,name));
+        int count=0;ArrayList<Attachment> candidates=new ArrayList<>();
+        Iterator<Entry> it=a.iterator();
+        while(it.hasNext()){
+            Entry e=it.next();if(!CategoryLogic.same(e.category,name))continue;
+            count++;String replacement=CategoryLogic.afterDelete(e.category,name,deleteResponses);
+            if(replacement==null){candidates.addAll(e.files);it.remove();}
+            else e.category=replacement;
+        }
+        saveState(a,cats);if(deleteResponses)cleanup(candidates);return count;
+    }
+    void moveResponse(String id,String target){
+        ArrayList<Entry> a=load();ArrayList<String> cats=categoryNames(a);String name=CategoryLogic.find(cats,target);
+        if(name==null)throw new IllegalArgumentException("La categoría ya no existe");
+        for(Entry e:a)if(e.id.equals(id)){e.category=name;saveState(a,cats);return;}
+        throw new IllegalArgumentException("La respuesta ya no existe");
+    }
     ArrayList<Entry> query(String filter,String search){
         ArrayList<Entry> out=new ArrayList<>();String q=search.trim().toLowerCase(Locale.ROOT);
-        for(Entry e:load())if((filter.isEmpty()||filter.equals("*")&&e.favorite||e.category.equalsIgnoreCase(filter))&&(e.label()+" "+e.category+" "+e.body).toLowerCase(Locale.ROOT).contains(q))out.add(e);
+        for(Entry e:load())if((filter.isEmpty()||filter.equals("*")&&e.favorite||!filter.equals("*")&&CategoryLogic.same(e.category,filter))&&(e.label()+" "+e.category+" "+e.body).toLowerCase(Locale.ROOT).contains(q))out.add(e);
         out.sort((a,b)->{int f=Boolean.compare(b.favorite,a.favorite);return f!=0?f:a.label().compareToIgnoreCase(b.label());});return out;
     }
     static File file(Context c,String id){

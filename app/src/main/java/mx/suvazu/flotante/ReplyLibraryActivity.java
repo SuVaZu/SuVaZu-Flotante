@@ -22,7 +22,7 @@ public final class ReplyLibraryActivity extends Activity {
     private final ArrayList<ReplyLibrary.Attachment> imported=new ArrayList<>();
     private EditText titleField,categoryField,variantField,bodyField;
     private CheckBox favoriteField;
-    private boolean busy,detail;
+    private boolean busy,detail,categoryPage;
     private int visibleLimit=20;
     private TextView importStatus;
     @Override public void onCreate(Bundle state){
@@ -30,15 +30,15 @@ public final class ReplyLibraryActivity extends Activity {
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(0);
         if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
         if(state!=null){
-            filter=state.getString("filter","");query=state.getString("query","");visibleLimit=state.getInt("visibleLimit",20);
+            filter=state.getString("filter","");query=state.getString("query","");visibleLimit=state.getInt("visibleLimit",20);categoryPage=state.getBoolean("categoryPage",false);
             try{String json=state.getString("draft");if(json!=null)draft=ReplyLibrary.Entry.parse(new org.json.JSONObject(json));
                 String raw=state.getString("imported");if(raw!=null){org.json.JSONArray arr=new org.json.JSONArray(raw);for(int i=0;i<arr.length();i++)imported.add(ReplyLibrary.Attachment.parse(arr.getJSONObject(i)));}
             }catch(org.json.JSONException ignored){}
         }
-        if(draft!=null)editor();else home();
+        if(draft!=null)editor();else if(categoryPage)manageCategories();else home();
     }
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putString("filter",filter);out.putString("query",query);out.putInt("visibleLimit",visibleLimit);
+        super.onSaveInstanceState(out);out.putString("filter",filter);out.putString("query",query);out.putInt("visibleLimit",visibleLimit);out.putBoolean("categoryPage",categoryPage);
         if(draft!=null)try{captureDraft();out.putString("draft",draft.json().toString());org.json.JSONArray a=new org.json.JSONArray();for(ReplyLibrary.Attachment f:imported)a.put(f.json());out.putString("imported",a.toString());}catch(org.json.JSONException ignored){}
     }
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -69,8 +69,13 @@ public final class ReplyLibraryActivity extends Activity {
         LinearLayout names=column();names.setPadding(dp(14),0,0,0);names.addView(text(heading,25,WHITE,true));if(!subtitle.isEmpty())names.addView(text(subtitle,13,MUTED,false));head.addView(names,new LinearLayout.LayoutParams(0,-2,1));root.addView(head);space(root,16);
     }
     private void home(){
-        detail=false;draft=null;imported.clear();screen("Respuestas rápidas","Biblioteca SuVaZu",this::finish);
+        detail=false;categoryPage=false;draft=null;imported.clear();
+        if(!filter.isEmpty()&&!filter.equals("*")){
+            String canonical=CategoryLogic.find(library.categories(),filter);filter=canonical==null?"":canonical;
+        }
+        screen("Respuestas rápidas","Biblioteca SuVaZu",this::finish);
         wide(root,"＋  Nueva respuesta",GOLD,0xFF17232C,()->{draft=new ReplyLibrary.Entry();if(!filter.isEmpty()&&!filter.equals("*"))draft.category=filter;editor();});
+        wide(root,"⚙  Administrar categorías",CARD,GOLD,this::manageCategories);
         space(root,13);
         EditText search=field(query,"Buscar respuesta, menú o categoría",false);search.setTextSize(15);root.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
         space(root,12);HorizontalScrollView filters=new HorizontalScrollView(this);filters.setHorizontalScrollBarEnabled(false);filterRow=row();filters.addView(filterRow,new HorizontalScrollView.LayoutParams(-2,-2));root.addView(filters);
@@ -114,16 +119,84 @@ public final class ReplyLibraryActivity extends Activity {
         if(files.size()>limit){TextView extra=text("+"+(files.size()-limit),20,GOLD,true);extra.setGravity(Gravity.CENTER);extra.setBackground(bg(FIELD,10));tiles.addView(extra,new LinearLayout.LayoutParams(dp(45),-1));}
         if(files.size()<limit){View spacer=new View(this);tiles.addView(spacer,new LinearLayout.LayoutParams(0,-1,limit-files.size()));}
     }
+    private AlertDialog.Builder categoryDialog(){return new AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert);}
+    private void manageCategories(){
+        detail=false;categoryPage=true;screen("Categorías","Administrar respuestas rápidas",this::home);
+        wide(root,"＋  Nueva categoría",GOLD,BG,()->editCategory(null));space(root,15);
+        for(String name:library.categories()){
+            int count=library.categoryCount(name);
+            LinearLayout card=column();card.setPadding(dp(14),dp(12),dp(14),dp(12));card.setBackground(bg(CARD,15));
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(11);root.addView(card,cp);
+            LinearLayout top=row();TextView glyph=text("▤",23,GOLD,true);glyph.setGravity(Gravity.CENTER);top.addView(glyph,new LinearLayout.LayoutParams(dp(46),dp(48)));
+            LinearLayout words=column();words.setPadding(dp(6),0,0,0);words.addView(text(name,18,WHITE,true));
+            words.addView(text(count+" "+(count==1?"respuesta":"respuestas")+(CategoryLogic.same(name,CategoryLogic.GENERAL)?" · Predeterminada":""),13,MUTED,false));
+            top.addView(words,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("›",27,MUTED,true);top.addView(arrow,new LinearLayout.LayoutParams(dp(23),-2));card.addView(top);
+            top.setContentDescription("Ver respuestas de "+name);
+            top.setOnClickListener(v->{filter=name;query="";visibleLimit=20;home();});
+            if(!CategoryLogic.same(name,CategoryLogic.GENERAL)){
+                space(card,7);LinearLayout controls=row();card.addView(controls);
+                action(controls,"Renombrar",FIELD,GOLD,()->editCategory(name));action(controls,"Eliminar",0xFF583942,0xFFFFC1C1,()->confirmCategoryRemoval(name));
+            }
+        }
+    }
+    private void editCategory(String source){
+        boolean create=source==null;LinearLayout content=column();content.setPadding(dp(20),dp(9),dp(20),dp(6));
+        EditText name=field(create?"":source,"Nombre de la categoría",false);content.addView(name);
+        name.setSelection(name.length());
+        AlertDialog dialog=categoryDialog().setTitle(create?"Nueva categoría":"Renombrar categoría").setView(content)
+            .setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null).create();
+        dialog.setOnShowListener(d->{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                try{
+                    String changed=create?library.createCategory(name.getText().toString()):library.renameCategory(source,name.getText().toString());
+                    if(!create&&CategoryLogic.same(filter,source))filter=changed;
+                    dialog.dismiss();manageCategories();toast(create?"Categoría creada":"Categoría actualizada");
+                }catch(IllegalArgumentException ex){name.setError(ex.getMessage());}
+            });
+            name.requestFocus();if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        });dialog.show();
+    }
+    private void confirmCategoryRemoval(String name){
+        int count=library.categoryCount(name);
+        if(count==0){
+            categoryDialog().setTitle("¿Eliminar «"+name+"»?").setMessage("Esta categoría está vacía.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,i)->removeCategory(name,false)).show();return;
+        }
+        String quantity=count+(count==1?" respuesta":" respuestas");
+        categoryDialog().setTitle("Eliminar «"+name+"»")
+            .setMessage("Contiene "+quantity+". ¿Qué quieres hacer con su contenido?")
+            .setPositiveButton("Mover a General",(d,i)->removeCategory(name,false))
+            .setNeutralButton("Eliminar todo",(d,i)->categoryDialog().setTitle("¿Borrar definitivamente?")
+                .setMessage("Se eliminará «"+name+"» y "+quantity+", incluidas sus imágenes y PDF que no estén usados por otras respuestas.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Borrar definitivamente",(dd,j)->removeCategory(name,true)).show())
+            .setNegativeButton("Cancelar",null).show();
+    }
+    private void removeCategory(String name,boolean erase){
+        try{
+            int count=library.deleteCategory(name,erase);
+            if(CategoryLogic.same(filter,name))filter=erase?"":CategoryLogic.GENERAL;
+            manageCategories();toast(count==0?"Categoría eliminada":erase?"Categoría y respuestas eliminadas":"Categoría eliminada · respuestas en General");
+        }catch(IllegalArgumentException ex){toast(ex.getMessage());manageCategories();}
+    }
+    private void moveResponse(ReplyLibrary.Entry e){
+        ArrayList<String> targets=library.categories();targets.removeIf(c->CategoryLogic.same(c,e.category));
+        if(targets.isEmpty()){toast("Crea otra categoría primero");return;}
+        categoryDialog().setTitle("Mover «"+e.label()+"»").setItems(targets.toArray(new String[0]),(d,i)->{
+            try{library.moveResponse(e.id,targets.get(i));populateFilters();populateList();toast("Respuesta movida a "+targets.get(i));}
+            catch(IllegalArgumentException ex){toast(ex.getMessage());}
+        }).setNegativeButton("Cancelar",null).show();
+    }
     private void more(ReplyLibrary.Entry e){
-        new AlertDialog.Builder(this).setTitle(e.label()).setItems(new String[]{"Duplicar respuesta","Eliminar respuesta"},(d,which)->{
-            if(which==0){draft=e.duplicate();draft.variant=(draft.variant.isEmpty()?"Copia":draft.variant+" · Copia");editor();}
-            else new AlertDialog.Builder(this).setTitle("¿Eliminar respuesta?").setMessage(e.label()).setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(x,y)->{library.delete(e);populateFilters();populateList();}).show();
+        categoryDialog().setTitle(e.label()).setItems(new String[]{"Mover a categoría","Duplicar respuesta","Eliminar respuesta"},(d,which)->{
+            if(which==0){moveResponse(e);}
+            else if(which==1){draft=e.duplicate();draft.variant=(draft.variant.isEmpty()?"Copia":draft.variant+" · Copia");editor();}
+            else categoryDialog().setTitle("¿Eliminar respuesta?").setMessage(e.label()).setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(x,y)->{library.delete(e);populateFilters();populateList();}).show();
         }).show();
     }
     private void edit(ReplyLibrary.Entry e){try{draft=ReplyLibrary.Entry.parse(e.json());editor();}catch(org.json.JSONException ignored){toast("No se pudo editar");}}
     private void label(String label){TextView t=text(label,13,GOLD,true);t.setPadding(0,dp(13),0,dp(6));root.addView(t);}
     private void editor(){
-        detail=false;screen("Editar respuesta","Texto, variantes y archivos",this::discard);
+        detail=false;categoryPage=false;screen("Editar respuesta","Texto, variantes y archivos",this::discard);
         label("NOMBRE");titleField=field(draft.name,"Ej. Menú del día",false);root.addView(titleField);
         label("CATEGORÍA");categoryField=field(draft.category,"Ej. El Parrillón",false);root.addView(categoryField);
         ArrayList<String> cats=library.categories();if(!cats.isEmpty()){
@@ -177,7 +250,8 @@ public final class ReplyLibraryActivity extends Activity {
     private void saveDraft(){
         if(busy){toast("Espera a que termine la importación");return;}captureDraft();draft.name=draft.name.trim();draft.category=draft.category.trim();draft.variant=draft.variant.trim();
         if(draft.name.isEmpty()){titleField.setError("Escribe un nombre");return;}
-        if(draft.category.isEmpty())draft.category="General";
+        if(draft.category.isEmpty())draft.category=CategoryLogic.GENERAL;
+        try{draft.category=CategoryLogic.requireName(draft.category);}catch(IllegalArgumentException ex){categoryField.setError(ex.getMessage());return;}
         if(draft.body.trim().isEmpty()&&draft.files.isEmpty()){toast("Agrega texto o un archivo");return;}
         library.put(draft);library.cleanup(imported);filter=draft.category;query="";home();toast("Respuesta guardada");
     }
@@ -186,7 +260,7 @@ public final class ReplyLibraryActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("¿Salir sin guardar?").setNegativeButton("Seguir editando",null).setPositiveButton("Salir",(d,i)->{library.cleanup(imported);home();}).show();
     }
     private void prepare(ReplyLibrary.Entry e){
-        detail=true;screen(e.label(),e.category,this::home);
+        detail=true;categoryPage=false;screen(e.label(),e.category,this::home);
         ArrayList<String> fields=ReplyLogic.fields(e.body);LinkedHashMap<String,EditText> inputs=new LinkedHashMap<>();
         for(String variable:fields){label(variable.toUpperCase(Locale.ROOT));EditText f=field("","Completar "+variable,false);inputs.put(variable,f);root.addView(f);}
         label("VISTA PREVIA");EditText preview=field(e.body,"Sin texto",true);root.addView(preview);
@@ -197,5 +271,5 @@ public final class ReplyLibraryActivity extends Activity {
     }
     private boolean valid(String s,boolean attachment){if(!ReplyLogic.fields(s).isEmpty()){toast("Completa los campos antes de usar la respuesta");return false;}if(!attachment&&s.trim().isEmpty()){toast("No hay texto");return false;}return true;}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
-    @Override public void onBackPressed(){if(draft!=null)discard();else if(detail)home();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(draft!=null)discard();else if(detail||categoryPage)home();else super.onBackPressed();}
 }

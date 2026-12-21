@@ -69,6 +69,17 @@ public class PanelLogicTest {
         expect(ReplyLogic.phone("+52 229 123 4567").equals("522291234567"),"international phone validation");
         expect(ReplyLogic.phone("Cliente 1").isEmpty(),"do not infer numbers from labels");
         expect(ReplyLogic.initials("Mary Pollo").equals("MP"),"pin initials");
+        java.util.ArrayList<String> cats=CategoryLogic.known(java.util.Arrays.asList("Vacía","Entregas"),java.util.Arrays.asList("entregas","Menús","General"));
+        expect(cats.size()==4&&cats.contains("Vacía")&&cats.contains("Menús"),"retain empty categories and deduplicate case");
+        expect(CategoryLogic.createName(cats,"  Cobros  ").equals("Cobros"),"trim category name");
+        boolean duplicate=false;try{CategoryLogic.createName(cats,"entregas");}catch(IllegalArgumentException e){duplicate=true;}expect(duplicate,"duplicate category rejected");
+        expect(CategoryLogic.renameName(cats,"Entregas","ENTREGAS").equals("ENTREGAS"),"case-only rename allowed");
+        expect(CategoryLogic.afterRename("entregas","Entregas","Repartos").equals("Repartos"),"rename all associated responses");
+        expect(CategoryLogic.afterRename("Menús","Entregas","Repartos").equals("Menús"),"unrelated responses unchanged");
+        expect(CategoryLogic.afterDelete("Menús","menús",false).equals("General"),"safe delete moves to General");
+        expect(CategoryLogic.afterDelete("Menús","menús",true)==null,"explicit delete selects related response");
+        expect(CategoryLogic.afterDelete("Entregas","Menús",true).equals("Entregas"),"unrelated response unaffected by deletion");
+        boolean protectedGeneral=false;try{CategoryLogic.afterDelete("General","General",true);}catch(IllegalArgumentException e){protectedGeneral=true;}expect(protectedGeneral,"protect default category");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }

@@ -18,17 +18,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Pruebas de lógica, tiempos, notas y destinatarios
+      - name: Pruebas de lógica, tiempos, notas, destinatarios y categorías
         run: |
           mkdir -p /tmp/suvazu-tests
-          javac -d /tmp/suvazu-tests app/src/main/java/mx/suvazu/flotante/PanelLogic.java app/src/main/java/mx/suvazu/flotante/CalculatorLogic.java app/src/main/java/mx/suvazu/flotante/NoteLogic.java app/src/main/java/mx/suvazu/flotante/MessageLogic.java app/src/main/java/mx/suvazu/flotante/ReplyLogic.java tests/PanelLogicTest.java
+          javac -d /tmp/suvazu-tests app/src/main/java/mx/suvazu/flotante/PanelLogic.java app/src/main/java/mx/suvazu/flotante/CalculatorLogic.java app/src/main/java/mx/suvazu/flotante/NoteLogic.java app/src/main/java/mx/suvazu/flotante/MessageLogic.java app/src/main/java/mx/suvazu/flotante/ReplyLogic.java app/src/main/java/mx/suvazu/flotante/CategoryLogic.java tests/PanelLogicTest.java
           java -cp /tmp/suvazu-tests mx.suvazu.flotante.PanelLogicTest
       - name: Compilar APK
         run: gradle --no-daemon assembleDebug
       - name: Nombrar APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk SuVaZu-Flotante-v0.9.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SuVaZu-Flotante-v1.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: SuVaZu-Flotante-v0.9-APK
-          path: SuVaZu-Flotante-v0.9.apk
+          name: SuVaZu-Flotante-v1.0-APK
+          path: SuVaZu-Flotante-v1.0.apk
           if-no-files-found: error

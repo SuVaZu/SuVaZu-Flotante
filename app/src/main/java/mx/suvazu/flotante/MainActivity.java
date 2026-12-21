@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
         replies.setOnClickListener(v->startActivity(new Intent(this,ReplyLibraryActivity.class)));
         LinearLayout.LayoutParams replyP=new LinearLayout.LayoutParams(-1,-2);replyP.topMargin=dp(12);root.addView(replies,replyP);
         View spacer=new View(this);root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        TextView version=text("Versión 0.9",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
+        TextView version=text("Versión 1.0",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
         root.addView(version,new LinearLayout.LayoutParams(-1,-2));
     }
     private void renderPermissions(){
