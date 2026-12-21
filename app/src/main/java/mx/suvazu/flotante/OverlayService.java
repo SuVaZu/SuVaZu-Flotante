@@ -36,7 +36,14 @@ public class OverlayService extends Service {
     private Button menu, lampButton, pinButton;
     private HorizontalScrollView quickNoteStrip;
     private LinearLayout quickNoteButtons;
-    private int quickNoteIndex=-1;
+    private int quickNoteIndex=-1,quickTimeIndex=-1;
+    private String quickChatId,shortcutSignature="";
+    private final java.util.LinkedHashMap<String,Button> shortcutButtons=new java.util.LinkedHashMap<>();
+    private final java.util.Map<String,String> reviewed=new java.util.HashMap<>();
+    private WhatsAppNotifications.Conversation chatDisplayed;
+    private EditText quickNoteField,replyField,focusedEditor;
+    private TextView chatText;
+    private Button sendReplyButton,quickAlarmStop;
     private ScrollView quickNoteScroll;
     private LinearLayout quickNoteContent;
     private EditText noteField;
@@ -68,7 +75,9 @@ public class OverlayService extends Service {
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if(Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) updateBattery(intent);
-            else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction()) || Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+            else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction()) || Intent.ACTION_SCREEN_OFF.equals(intent.getAction()) || Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
+                WhatsAppNotifications.maintain(OverlayService.this,true);
+                if(!WhatsAppNotifications.unlocked(OverlayService.this)&&quickChatId!=null)minimizeQuick();
                 handler.removeCallbacks(tick); handler.post(tick);
             }
         }
@@ -98,6 +107,7 @@ public class OverlayService extends Service {
         IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
         Intent initial;
         if (Build.VERSION.SDK_INT >= 33) {
             initial = registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
@@ -132,8 +142,8 @@ public class OverlayService extends Service {
             if(clock != null) setTextIfChanged(clock,new SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date()));
             for(int i=0;i<2;i++) updateChrono(i);
             refreshTimers();
-            refreshNotices();
             WhatsAppNotifications.maintain(OverlayService.this,false);
+            refreshNotices();refreshCompact();
             if(alarming && ringtone!=null && !ringtone.isPlaying()) {
                 try { ringtone.play(); } catch(RuntimeException ignored) {}
             }
@@ -271,7 +281,7 @@ public class OverlayService extends Service {
             remaining[i]=Math.max(0,deadline[i]-SystemClock.elapsedRealtime()); timerRunning[i]=false;
         }
         batteryAlert=0; timerAlert[0]=timerAlert[1]=false;
-        active=false; persist(); silenceAlarm(); releaseWakeLock();
+        active=false;WhatsAppNotifications.maintain(this,false); persist(); silenceAlarm(); releaseWakeLock();
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
         if(closeTask) {
@@ -296,7 +306,8 @@ public class OverlayService extends Service {
         header.addView(battery,new LinearLayout.LayoutParams(dp(64),dp(44)));
         menu=btn("☷"); header.addView(menu,new LinearLayout.LayoutParams(dp(43),dp(43)));
         quickNoteStrip=new HorizontalScrollView(this);
-        quickNoteStrip.setHorizontalScrollBarEnabled(false);
+        quickNoteStrip.setHorizontalScrollBarEnabled(true);
+        quickNoteStrip.setScrollbarFadingEnabled(true);
         quickNoteStrip.setOverScrollMode(View.OVER_SCROLL_NEVER);
         quickNoteButtons=row();
         quickNoteButtons.setGravity(Gravity.CENTER_VERTICAL);
@@ -410,52 +421,87 @@ public class OverlayService extends Service {
         setCompact(prefs.getBoolean("compact",false));
     }
     private void setCompact(boolean value) {
-        finishTyping();
-        if(noteEditing){noteEditing=false;if(utility==2)drawUtility();}
-        compact=value;quickNoteOpen=false;quickNoteIndex=-1;
-        applyPanelMode();
+        closeQuickContent();finishTyping();
+        compact=value;
+        if(!compact&&utility==2)drawUtility();else applyPanelMode();
         prefs.edit().putBoolean("compact",value).apply();
+    }
+    private java.util.LinkedHashMap<String,String> shortcuts(){
+        java.util.LinkedHashMap<String,String> list=new java.util.LinkedHashMap<>();
+        for(int id:notes.activeIndices())list.put("n:"+id,"▤ "+(id+1));
+        int wa=0,wb=0;
+        for(WhatsAppNotifications.Conversation c:WhatsAppNotifications.snapshot(this)){
+            list.put("m:"+c.id,c.app()+" "+(WhatsAppNotifications.WA.equals(c.pkg)?++wa:++wb));
+        }
+        if(wa==0&&WhatsAppNotifications.waCount>0)list.put("a:"+WhatsAppNotifications.WA,"WA");
+        if(wb==0&&WhatsAppNotifications.wbCount>0)list.put("a:"+WhatsAppNotifications.WB,"WB");
+        for(int i=0;i<2;i++)if(MessageLogic.timeShortcut(showing[i],running[i],false))list.put("t:"+i,"C"+(i+1));
+        for(int i=0;i<2;i++)if(MessageLogic.timeShortcut(showing[i+2],timerRunning[i],timerAlert[i]))list.put("t:"+(i+2),"T"+(i+1));
+        return list;
+    }
+    private String shortcutSelected(){
+        if(!quickNoteOpen)return "";
+        if(quickNoteIndex>=0)return "n:"+quickNoteIndex;
+        if(quickTimeIndex>=0)return "t:"+quickTimeIndex;
+        return quickChatId==null?"":"m:"+quickChatId;
     }
     private void applyPanelMode(){
         if(lp==null)return;
-        java.util.ArrayList<Integer> activeNotes=notes.activeIndices();
-        boolean hasNote=!activeNotes.isEmpty();
-        if(notes.activeAt(quickNoteIndex)==null){quickNoteOpen=false;quickNoteIndex=-1;}
+        java.util.LinkedHashMap<String,String> list=shortcuts();
         clock.setVisibility(compact?View.GONE:View.VISIBLE);
         battery.setVisibility(compact?View.GONE:View.VISIBLE);
         menu.setVisibility(compact?View.GONE:View.VISIBLE);
-        quickNoteStrip.setVisibility(compact&&hasNote?View.VISIBLE:View.GONE);
-        if(compact&&hasNote)renderQuickNoteButtons(activeNotes);
+        quickNoteStrip.setVisibility(compact&&!list.isEmpty()?View.VISIBLE:View.GONE);
+        if(compact)renderShortcutButtons(list);
         bodyScroll.setVisibility(compact?View.GONE:View.VISIBLE);
         quickNoteScroll.setVisibility(compact&&quickNoteOpen?View.VISIBLE:View.GONE);
         boolean tiny=compact&&!quickNoteOpen;
         panel.setPadding(dp(tiny?2:9),dp(tiny?2:7),dp(tiny?2:9),dp(tiny?2:9));
         panel.setBackground(bg(0xEE202B35,tiny?10:16));
-        drag.getLayoutParams().height=dp(compact?38:47); drag.requestLayout();
-        // More buttons than fit are accessible by swiping sideways.
-        int desired=tiny?Math.min(290,41+54*Math.min(5,activeNotes.size())):(!compact&&utility==1?350:290);
+        drag.getLayoutParams().height=dp(compact?38:47);drag.requestLayout();
+        int desired=tiny?Math.min(290,41+54*Math.min(5,list.size())):(!compact&&utility==1?350:290);
         lp.width=Math.min(dp(desired),screenWidth());
-        for(int i=0;i<4;i++)if(sections[i]!=null)sections[i].setVisibility(showing[i]&&utility!=1?View.VISIBLE:View.GONE);
+        for(int i=0;i<4;i++)if(sections[i]!=null)sections[i].setVisibility(compact&&quickTimeIndex==i||showing[i]&&utility!=1?View.VISIBLE:View.GONE);
         alertPanel.setVisibility(hasAlarm()&&!compact?View.VISIBLE:View.GONE);
-        refreshNotices(); constrainPosition();wm.updateViewLayout(panel,lp);
+        refreshNotices();constrainPosition();wm.updateViewLayout(panel,lp);
     }
-    private void renderQuickNoteButtons(java.util.List<Integer> activeNotes){
-        int oldScroll=quickNoteStrip.getScrollX();
-        quickNoteButtons.removeAllViews();
-        for(int position:activeNotes){
-            final int id=position;
-            boolean selected=quickNoteOpen&&quickNoteIndex==id;
-            Button note=btn("▤ "+(id+1));
-            note.setTextColor(0xFFFFD36B);note.setTextSize(15);
-            note.setSingleLine(true);
-            note.setAutoSizeTextTypeUniformWithConfiguration(10,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            note.setBackground(bg(selected?0xFF68562F:0xFF3A4855,8));
-            note.setContentDescription((selected?"Ocultar nota ":"Mostrar nota ")+(id+1));
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(51),dp(38));p.leftMargin=dp(3);
-            quickNoteButtons.addView(note,p);
-            note.setOnClickListener(v->toggleQuickNote(id));
+    private void renderShortcutButtons(java.util.LinkedHashMap<String,String> list){
+        String signature=list.toString();
+        if(!signature.equals(shortcutSignature)){
+            shortcutSignature=signature;int oldScroll=quickNoteStrip.getScrollX();
+            quickNoteButtons.removeAllViews();shortcutButtons.clear();
+            for(java.util.Map.Entry<String,String> item:list.entrySet()){
+                final String key=item.getKey();Button button=btn(item.getValue());
+                button.setTextSize(15);button.setSingleLine(true);
+                button.setAutoSizeTextTypeUniformWithConfiguration(10,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(51),dp(38));p.leftMargin=dp(3);
+                quickNoteButtons.addView(button,p);shortcutButtons.put(key,button);
+                button.setOnClickListener(v->openShortcut(key));
+            }
+            quickNoteStrip.post(()->quickNoteStrip.scrollTo(oldScroll,0));
         }
-        quickNoteStrip.post(()->quickNoteStrip.scrollTo(oldScroll,0));
+        updateShortcutAppearance();
+    }
+    private void updateShortcutAppearance(){
+        String selected=shortcutSelected();boolean blink=(SystemClock.elapsedRealtime()/900)%2!=0;
+        for(java.util.Map.Entry<String,Button> e:shortcutButtons.entrySet()){
+            String k=e.getKey();Button b=e.getValue();boolean sel=k.equals(selected),pulse=false;
+            int fg=Color.WHITE,base=0xFF3A4855;
+            if(k.startsWith("n:")){fg=0xFFFFD36B;if(sel)base=0xFF68562F;}
+            else if(k.startsWith("m:")){
+                fg=0xFF90E0AA;if(sel)base=0xFF2F614F;
+                WhatsAppNotifications.Conversation c=WhatsAppNotifications.find(this,k.substring(2));
+                pulse=c!=null&&!c.revision.equals(reviewed.get(c.id));
+            }else if(k.startsWith("a:")){fg=0xFF90E0AA;pulse=true;}
+            else if(k.startsWith("t:")){
+                int i=Integer.parseInt(k.substring(2));
+                if(i<2){fg=0xFF8BC5FF;if(sel||running[i])base=0xFF29495D;}
+                else{fg=timerAlert[i-2]?0xFFFF8A80:0xFFFFBE76;if(sel||timerRunning[i-2])base=0xFF594B36;pulse=timerAlert[i-2];}
+            }
+            if(!Integer.valueOf(base).equals(b.getTag())){b.setBackground(bg(base,8));b.setTag(base);}
+            b.setTextColor(fg);b.setAlpha(pulse&&blink?0.46f:1f);
+            b.setContentDescription((sel?"Minimizar ":"Abrir ")+b.getText());
+        }
     }
     private int screenWidth(){
         if(Build.VERSION.SDK_INT>=30){
@@ -465,24 +511,143 @@ public class OverlayService extends Service {
         }
         android.util.DisplayMetrics dm=new android.util.DisplayMetrics();wm.getDefaultDisplay().getMetrics(dm);return dm.widthPixels;
     }
-    private void toggleQuickNote(int position){
-        if(!compact||notes.activeAt(position)==null)return;
-        if(quickNoteOpen&&quickNoteIndex==position){quickNoteOpen=false;quickNoteIndex=-1;}
-        else{quickNoteOpen=true;quickNoteIndex=position;drawQuickNote();}
-        applyPanelMode();
+    private void restoreQuickTime(){
+        if(quickTimeIndex<0)return;
+        if(editing>=0)closeEditor();
+        for(LinearLayout section:sections){
+            if(section==null)continue;
+            if(section.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)section.getParent()).removeView(section);
+            body.addView(section);
+        }
+    }
+    private void closeQuickContent(){
+        finishTyping();restoreQuickTime();
+        quickNoteOpen=false;quickNoteIndex=-1;quickTimeIndex=-1;quickChatId=null;
+        chatDisplayed=null;replyField=null;chatText=null;sendReplyButton=null;quickAlarmStop=null;
+        quickNoteField=null;
+        if(quickNoteContent!=null)quickNoteContent.removeAllViews();
+    }
+    private void minimizeQuick(){closeQuickContent();applyPanelMode();}
+    private void openShortcut(String key){
+        if(key.startsWith("a:")){launchPackage(key.substring(2));return;}
+        if(!compact||key.equals(shortcutSelected())){if(compact)minimizeQuick();return;}
+        closeQuickContent();
+        if(key.startsWith("n:")){
+            int id=Integer.parseInt(key.substring(2));if(notes.activeAt(id)==null){applyPanelMode();return;}
+            quickNoteOpen=true;quickNoteIndex=id;drawQuickNote();
+        }else if(key.startsWith("t:")){
+            int id=Integer.parseInt(key.substring(2));quickNoteOpen=true;quickTimeIndex=id;drawQuickTime(id);
+        }else if(key.startsWith("m:")){
+            WhatsAppNotifications.Conversation c=WhatsAppNotifications.find(this,key.substring(2));
+            if(c==null){applyPanelMode();return;}
+            quickNoteOpen=true;quickChatId=c.id;reviewed.put(c.id,c.revision);drawChat(c);
+        }
+        applyPanelMode();quickNoteScroll.post(()->quickNoteScroll.scrollTo(0,0));
+    }
+    private LinearLayout quickTitle(String label,int color,Runnable finish){
+        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=txt(label,13,color,true);title.setMaxLines(2);
+        top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button hide=smallButton("−",this::minimizeQuick);hide.setContentDescription("Minimizar");
+        top.addView(hide,new LinearLayout.LayoutParams(dp(39),dp(38)));
+        if(finish!=null){
+            Button end=smallButton("✕",finish);end.setContentDescription("Finalizar nota");end.setTextColor(0xFFFFC6C6);end.setBackground(bg(0xFF54343B,8));
+            LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(dp(39),dp(38));pp.leftMargin=dp(3);top.addView(end,pp);
+        }
+        return top;
     }
     private void drawQuickNote(){
-        quickNoteContent.removeAllViews();
-        NotesStore.Note n=notes.activeAt(quickNoteIndex);if(n==null)return;
-        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label=txt("NOTA "+(quickNoteIndex+1),12,0xFFFFD36B,true);
-        top.addView(label,new LinearLayout.LayoutParams(0,dp(37),1));
-        Button hide=smallButton("✕",()->toggleQuickNote(quickNoteIndex));
-        top.addView(hide,new LinearLayout.LayoutParams(dp(42),dp(37)));quickNoteContent.addView(top);
-        TextView content=makeNoteText(n.text);
-        quickNoteContent.addView(content,new LinearLayout.LayoutParams(-1,-2));
-        quickNoteScroll.post(()->quickNoteScroll.scrollTo(0,0));
+        NotesStore.Note note=notes.notes.get(quickNoteIndex);
+        final int id=quickNoteIndex;
+        quickNoteContent.addView(quickTitle("NOTA "+(id+1),0xFFFFD36B,()->{notes.finalizeNote(id);minimizeQuick();}));
+        quickNoteField=createNoteField(note,true);
+        quickNoteContent.addView(quickNoteField,new LinearLayout.LayoutParams(-1,-2));
     }
+    private void drawQuickTime(int id){
+        quickNoteContent.addView(quickTitle(id<2?"CRONÓMETRO "+(id+1):"TEMPORIZADOR "+(id-1),id<2?0xFF8BC5FF:0xFFFFBE76,null));
+        LinearLayout section=sections[id];if(section.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)section.getParent()).removeView(section);
+        quickNoteContent.addView(section);section.setVisibility(View.VISIBLE);
+        if(id>=2){
+            quickAlarmStop=smallButton("Detener alarma",()->{timerAlert[id-2]=false;persist();syncAlarms();});
+            quickAlarmStop.setBackground(bg(0xFFB72B35,8));
+            quickNoteContent.addView(quickAlarmStop,new LinearLayout.LayoutParams(-1,dp(42)));
+            quickAlarmStop.setVisibility(timerAlert[id-2]?View.VISIBLE:View.GONE);
+        }
+    }
+    private void refreshCompact(){
+        if(lp==null)return;
+        java.util.HashSet<String> liveIds=new java.util.HashSet<>();for(WhatsAppNotifications.Conversation c:WhatsAppNotifications.snapshot(this))liveIds.add(c.id);reviewed.keySet().retainAll(liveIds);
+        if(quickChatId!=null){
+            WhatsAppNotifications.Conversation c=WhatsAppNotifications.find(this,quickChatId);
+            if(c==null){minimizeQuick();return;}
+            if(chatDisplayed!=null&&(!chatDisplayed.revision.equals(c.revision)||!chatDisplayed.key.equals(c.key)||!chatDisplayed.title.equals(c.title)||chatDisplayed.canReply()!=c.canReply())){
+                // Keep draft only for the same recipient. A replaced notification cannot inherit a draft.
+                if(!MessageLogic.sameRecipient(chatDisplayed.id,chatDisplayed.key,chatDisplayed.title,c.id,c.key,c.title)){
+                    minimizeQuick();return;
+                }
+                if(chatDisplayed.canReply()!=c.canReply()){
+                    finishTyping();quickNoteContent.removeAllViews();replyField=null;sendReplyButton=null;drawChat(c);
+                }else if(chatText!=null)chatText.setText(c.body);
+                chatDisplayed=c;reviewed.put(c.id,c.revision);
+                if(sendReplyButton!=null)sendReplyButton.setEnabled(c.canReply());
+            }
+        }
+        if(quickAlarmStop!=null&&quickTimeIndex>=2)quickAlarmStop.setVisibility(timerAlert[quickTimeIndex-2]?View.VISIBLE:View.GONE);
+        if(!compact)return;
+        java.util.LinkedHashMap<String,String> list=shortcuts();
+        if(!list.toString().equals(shortcutSignature))applyPanelMode();else updateShortcutAppearance();
+    }
+    private void launchPackage(String pkg){
+        try{Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);if(launch!=null)startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));else toast("Aplicación no instalada");}
+        catch(RuntimeException e){toast("No se pudo abrir la aplicación");}
+    }
+    private String[] quickReplies(){
+        String[] result=MessageLogic.defaults();
+        for(int i=0;i<result.length;i++)result[i]=prefs.getString("quickReply"+i,result[i]);
+        return result;
+    }
+    private void drawChat(WhatsAppNotifications.Conversation c){
+        chatDisplayed=c;
+        quickNoteContent.addView(quickTitle(c.app()+" · "+c.title,0xFF90E0AA,null));
+        chatText=makeNoteText(c.body);chatText.setTextSize(16);quickNoteContent.addView(chatText,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout links=row();quickNoteContent.addView(links);
+        addAction(links,"A nota",()->{
+            WhatsAppNotifications.Conversation current=chatDisplayed;
+            if(current==null||!WhatsAppNotifications.unlocked(this))return;
+            WhatsAppNotifications.Conversation live=WhatsAppNotifications.find(this,current.id);
+            if(live==null||live.summary||!current.key.equals(live.key)||!current.revision.equals(live.revision)||!current.body.equals(live.body)){toast("El aviso ya no está disponible");return;}
+            notes.add();notes.update(notes.get(),current.body,true);
+            toast("Guardado como nota "+(notes.index+1));applyPanelMode();
+        });
+        addAction(links,"Abrir chat",()->{
+            WhatsAppNotifications.Conversation current=chatDisplayed;if(current==null)return;
+            if(!WhatsAppNotifications.open(this,current))launchPackage(current.pkg);
+            minimizeQuick();
+        });
+        if(!c.canReply()){
+            quickNoteContent.addView(txt("Respuesta directa no disponible",12,0xFFB9C7D0,false));return;
+        }
+        replyField=editText("", "Escribe una respuesta",15,2,4);
+        replyField.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        quickNoteContent.addView(replyField,new LinearLayout.LayoutParams(-1,-2));
+        for(String template:quickReplies()){
+            if(template.trim().isEmpty())continue;
+            addWide(quickNoteContent,template,()->{
+                if(replyField!=null){replyField.setText(template);replyField.setSelection(replyField.length());}
+            });
+        }
+        sendReplyButton=smallButton("Enviar",()->{
+            if(replyField==null||chatDisplayed==null)return;
+            String draft=replyField.getText().toString();if(draft.trim().isEmpty()){toast("Escribe una respuesta");return;}
+            // Revalidates exact notification identity, recipient, current content and reply action.
+            if(WhatsAppNotifications.reply(this,chatDisplayed,draft)){
+                replyField.setText("");finishTyping();toast("Respuesta entregada a "+chatDisplayed.app()+" para enviar");minimizeQuick();
+            }else toast("El aviso cambió o no permite responder. Abre el chat.");
+        });
+        sendReplyButton.setBackground(bg(0xFF2F614F,9));
+        quickNoteContent.addView(sendReplyButton,new LinearLayout.LayoutParams(-1,dp(48)));
+    }
+
     private Button toolTile(LinearLayout parent,String symbol,String name,Runnable action) {
         Button b=btn(symbol+"\n"+name); b.setTextSize(12); b.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(65),1);
@@ -536,10 +701,10 @@ public class OverlayService extends Service {
         if(utility==0){applyPanelMode();return;}
         utilityPanel.setPadding(dp(4),dp(4),dp(4),dp(5));
         LinearLayout title=row();title.setGravity(Gravity.CENTER_VERTICAL);
-        title.addView(txt(utility==1?"CALCULADORA":utility==2?"NOTAS RÁPIDAS":"AJUSTES",12,0xFFC5D1D8,true),new LinearLayout.LayoutParams(0,dp(34),1));
+        title.addView(txt(utility==1?"CALCULADORA":utility==2?"NOTAS RÁPIDAS":utility==4?"RESPUESTAS RÁPIDAS":"AJUSTES",12,0xFFC5D1D8,true),new LinearLayout.LayoutParams(0,dp(34),1));
         Button hide=smallButton("✕",()->{finishTyping();utility=0;noteEditing=false;drawUtility();});
         title.addView(hide,new LinearLayout.LayoutParams(dp(40),dp(34)));utilityPanel.addView(title);
-        if(utility==1)drawCalculator();else if(utility==2)drawNotes();else drawSettings();
+        if(utility==1)drawCalculator();else if(utility==2)drawNotes();else if(utility==4)drawQuickReplySettings();else drawSettings();
         applyPanelMode();
     }
     private void drawCalculator() {
@@ -598,60 +763,60 @@ public class OverlayService extends Service {
         t.setBackground(bg(0xFF152028,10));t.setLineSpacing(dp(4),1f);
         return t;
     }
-    private void focusNote(EditText field,boolean keyboard,Runnable ready){
-        if(field==null || lp==null)return;
-        notesTyping=true;
-        lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+    private void focusField(EditText field){
+        if(field==null||lp==null)return;
+        if(notesTyping&&focusedEditor==field)return;
+        notesTyping=true;focusedEditor=field;
+        lp.flags&=~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         lp.softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN;
-        wm.updateViewLayout(panel,lp);
-        field.requestFocus();
-        awaitNoteFocus(field,keyboard,ready,0);
+        wm.updateViewLayout(panel,lp);field.requestFocus();
+        awaitFocus(field,0);
     }
-    private void awaitNoteFocus(EditText field,boolean keyboard,Runnable ready,int attempt){
+    private void awaitFocus(EditText field,int attempt){
         field.postDelayed(()->{
-            if(!notesTyping || field!=noteField || !field.isAttachedToWindow())return;
+            if(!notesTyping||focusedEditor!=field||!field.isAttachedToWindow())return;
             field.requestFocus();
-            if(field.hasWindowFocus()){
-                if(keyboard)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);
-                if(ready!=null)ready.run();
-            }else if(attempt<8)awaitNoteFocus(field,keyboard,ready,attempt+1);
-            else toast("Toca el texto y usa Pegar");
+            if(field.hasWindowFocus())((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);
+            else if(attempt<8)awaitFocus(field,attempt+1);
         },attempt==0?70:100);
     }
     private void finishTyping(){
-        if(!notesTyping || lp==null)return;
-        notesTyping=false;
+        if(!notesTyping||lp==null)return;
+        notesTyping=false;focusedEditor=null;
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(panel.getWindowToken(),0);
         View focus=panel.findFocus();if(focus!=null)focus.clearFocus();
         lp.flags|=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;wm.updateViewLayout(panel,lp);
     }
+    private EditText editText(String value,String hint,int size,int minLines,int maxLines){
+        EditText field=new EditText(this){
+            @Override public boolean onKeyPreIme(int keyCode,KeyEvent event){
+                if(keyCode==KeyEvent.KEYCODE_BACK&&event.getAction()==KeyEvent.ACTION_UP&&notesTyping&&focusedEditor==this){finishTyping();return true;}
+                return super.onKeyPreIme(keyCode,event);
+            }
+        };
+        field.setTextColor(Color.WHITE);field.setHintTextColor(0xFFB9C7D0);field.setTextSize(size);
+        field.setGravity(Gravity.TOP|Gravity.START);field.setPadding(dp(11),dp(10),dp(11),dp(10));field.setBackground(bg(0xFF152028,10));
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        field.setSingleLine(false);field.setHorizontallyScrolling(false);field.setMinLines(minLines);field.setMaxLines(maxLines);
+        field.setLineSpacing(dp(4),1f);field.setText(value);field.setHint(hint);field.setSelection(field.length());
+        // Native EditText receives the original touch/long-press, including Android's Paste menu.
+        field.setOnTouchListener((v,event)->{
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN)focusField(field);
+            return false;
+        });
+        return field;
+    }
+    private EditText createNoteField(NotesStore.Note note,boolean quick){
+        EditText field=editText(note.text,"Editar o pegar",notes.fontSize,quick?1:3,9);
+        field.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){notes.update(note,s.toString(),false);updatePinButton();}
+            public void afterTextChanged(Editable e){}
+        });
+        return field;
+    }
     private void noteNavigate(Runnable operation){
         finishTyping();noteEditing=false;noteDeleteConfirm=false;operation.run();drawUtility();
-    }
-    private void pasteNote(){
-        boolean wasEditing=noteEditing;
-        if(!noteEditing){noteEditing=true;drawUtility();}
-        EditText field=noteField;NotesStore.Note n=notes.get();
-        if(field==null)return;
-        focusNote(field,false,()->{
-            try{
-                android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-                ClipData clip=cm.getPrimaryClip();
-                if(clip==null || clip.getItemCount()==0){toast("No hay texto copiado. Mantén pulsado el campo para pegar.");return;}
-                CharSequence value=clip.getItemAt(0).getText();
-                if(value==null || value.length()==0){toast("Copia texto para pegar");return;}
-                String pasted=value.toString();
-                String updated;
-                if(wasEditing){
-                    int a=field.getSelectionStart(),b=field.getSelectionEnd();
-                    if(a<0||b<0){a=b=n.text.length();}
-                    int start=Math.min(a,b),end=Math.max(a,b);
-                    updated=n.text.substring(0,start)+pasted+n.text.substring(end);
-                }else updated=NoteLogic.append(n.text,pasted);
-                notes.update(n,updated,true);
-                finishTyping();noteEditing=false;drawUtility();toast("Texto pegado");
-            }catch(RuntimeException e){toast("Mantén pulsado el texto para pegar");}
-        });
     }
     private void updatePinButton(){
         if(pinButton==null)return;
@@ -667,49 +832,17 @@ public class OverlayService extends Service {
         addAction(nav,"‹",()->noteNavigate(()->notes.next(-1)));
         TextView where=txt("Nota "+(notes.index+1)+"/"+notes.notes.size(),13,Color.WHITE,true);where.setGravity(Gravity.CENTER);
         nav.addView(where,new LinearLayout.LayoutParams(0,dp(43),2));
-        addAction(nav,"›",()->noteNavigate(()->notes.next(1)));
-        addAction(nav,"＋",()->noteNavigate(notes::add));
-        LinearLayout actions=row();utilityPanel.addView(actions);
-        addAction(actions,"Pegar",this::pasteNote);
-        addAction(actions,noteEditing?"Listo":"Editar",()->{
-            if(noteEditing){finishTyping();noteEditing=false;drawUtility();}
-            else{noteEditing=true;drawUtility();if(noteField!=null)focusNote(noteField,true,null);}
-        });
-        pinButton=smallButton("",()->{finishTyping();notes.toggleActive();updatePinButton();});
-        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(0,dp(41),1);
-        pp.setMargins(dp(2),dp(2),dp(2),dp(2));actions.addView(pinButton,pp);updatePinButton();
-        if(noteEditing){
-            EditText field=new EditText(this);noteField=field;
-            field.setTextColor(Color.WHITE);field.setHintTextColor(0xFFB9C7D0);
-            field.setTextSize(notes.fontSize);field.setText(note.text);field.setHint("Editar o pegar");
-            field.setGravity(Gravity.TOP|Gravity.START);field.setPadding(dp(11),dp(10),dp(11),dp(10));
-            field.setBackground(bg(0xFF152028,10));field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            field.setSingleLine(false);field.setHorizontallyScrolling(false);field.setMinLines(4);field.setMaxLines(9);
-            field.setLineSpacing(dp(4),1f);field.setSelection(field.length());
-            field.setOnTouchListener((v,ev)->{
-                if(ev.getActionMasked()==MotionEvent.ACTION_UP && !notesTyping)focusNote(field,true,null);
-                return false;
-            });
-            field.addTextChangedListener(new TextWatcher(){
-                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-                public void onTextChanged(CharSequence s,int start,int before,int count){notes.update(note,s.toString(),false);updatePinButton();}
-                public void afterTextChanged(Editable e){}
-            });
-            utilityPanel.addView(field,new LinearLayout.LayoutParams(-1,-2));
-        }else{
-            noteView=makeNoteText(NoteLogic.hasText(note.text)?note.text:"Editar o pegar");
-            if(!NoteLogic.hasText(note.text))noteView.setTextColor(0xFFB9C7D0);
-            noteView.setMinHeight(dp(94));
-            utilityPanel.addView(noteView,new LinearLayout.LayoutParams(-1,-2));
-        }
+        addAction(nav,"›",()->noteNavigate(()->notes.next(1)));addAction(nav,"＋",()->noteNavigate(notes::add));
+        noteField=createNoteField(note,false);
+        utilityPanel.addView(noteField,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout font=row();utilityPanel.addView(font);
-        addAction(font,"A−",()->changeNoteFont(-2));
-        addAction(font,"A＋",()->changeNoteFont(2));
+        pinButton=smallButton("",()->{finishTyping();notes.toggleActive();updatePinButton();});
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(0,dp(41),1.3f);pp.setMargins(dp(2),dp(2),dp(2),dp(2));
+        font.addView(pinButton,pp);updatePinButton();
+        addAction(font,"A−",()->changeNoteFont(-2));addAction(font,"A＋",()->changeNoteFont(2));
         addAction(font,"Copiar",()->{if(NoteLogic.hasText(note.text))copy(note.text);else toast("Nota vacía");});
         addWide(utilityPanel,noteDeleteConfirm?"Confirmar borrado":"Borrar nota",()->{
-            finishTyping();noteEditing=false;
-            if(noteDeleteConfirm){notes.delete();noteDeleteConfirm=false;}else noteDeleteConfirm=true;
-            drawUtility();
+            finishTyping();if(noteDeleteConfirm){notes.delete();noteDeleteConfirm=false;}else noteDeleteConfirm=true;drawUtility();
         });
         if(noteDeleteConfirm)addWide(utilityPanel,"Cancelar",()->{noteDeleteConfirm=false;drawUtility();});
     }
@@ -725,6 +858,16 @@ public class OverlayService extends Service {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));}
             catch(Exception e){toast("Abre SuVaZu Flotante para revisar permisos");}
         });
+        CheckBox preview=new CheckBox(this);preview.setText("Ver mensajes y responder");preview.setTextColor(Color.WHITE);
+        preview.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFF90E0AA));
+        preview.setChecked(WhatsAppNotifications.previewEnabled(this));
+        utilityPanel.addView(preview);
+        utilityPanel.addView(txt("Opcional: usa solo las vistas previas disponibles. No guarda conversaciones.",12,0xFFB9C7D0,false));
+        preview.setOnCheckedChangeListener((v,on)->{
+            prefs.edit().putBoolean(WhatsAppNotifications.PREVIEW,on).apply();reviewed.clear();
+            WhatsAppNotifications.maintain(this,true);refreshNotices();refreshCompact();
+        });
+        addWide(utilityPanel,"Respuestas rápidas",()->{finishTyping();utility=4;drawUtility();});
         addWide(utilityPanel,"Reconectar",()->{WhatsAppNotifications.maintain(this,true);refreshNotices();});
         addWide(utilityPanel,"Probar parpadeo (8 s)",()->{testNoticeUntil=SystemClock.elapsedRealtime()+8000;refreshNotices();});
         TextView lbl=txt("ALARMAS DE BATERÍA",12,0xFFC5D1D8,true);lbl.setPadding(0,dp(10),0,0);utilityPanel.addView(lbl);
@@ -741,6 +884,19 @@ public class OverlayService extends Service {
         }
     }
 
+    private void drawQuickReplySettings(){
+        String[] templates=quickReplies();
+        for(int i=0;i<templates.length;i++){
+            final int id=i;EditText field=editText(templates[i],"Respuesta "+(i+1),15,1,3);
+            field.addTextChangedListener(new TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int a,int c,int f){}
+                public void onTextChanged(CharSequence s,int a,int b,int c){prefs.edit().putString("quickReply"+id,s.toString()).apply();}
+                public void afterTextChanged(Editable e){}
+            });
+            utilityPanel.addView(field,new LinearLayout.LayoutParams(-1,-2));
+        }
+        addWide(utilityPanel,"Listo",()->{finishTyping();utility=3;drawUtility();});
+    }
     private void constrainPosition() {
         android.graphics.Rect area = new android.graphics.Rect();
         if (Build.VERSION.SDK_INT >= 30) {
@@ -804,10 +960,10 @@ public class OverlayService extends Service {
             count.setPadding(dp(4),0,dp(4),0);
             cell.addView(count);
             cell.setOnClickListener(v->{
-                try {
-                    Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
-                    if(launch!=null) { launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(launch); }
-                } catch(RuntimeException ignored) {}
+                for(WhatsAppNotifications.Conversation c:WhatsAppNotifications.snapshot(this)){
+                    if(pkg.equals(c.pkg)){setCompact(true);openShortcut("m:"+c.id);return;}
+                }
+                launchPackage(pkg);
             });
             noticeCells[i]=cell; noticeCounts[i]=count;
             noticeRow.addView(cell,new LinearLayout.LayoutParams(0,dp(32),1));
@@ -822,7 +978,7 @@ public class OverlayService extends Service {
         noticeRow.setVisibility(pending && !compact?View.VISIBLE:View.GONE);
         if(noticeStatus!=null) setTextIfChanged(noticeStatus,WhatsAppNotifications.status(this)+"\nWA: "+WhatsAppNotifications.waCount+" · WB: "+WhatsAppNotifications.wbCount);
         if(drag!=null) {
-            boolean pulse=compact && (pending || hasAlarm());
+            boolean pulse=compact && (test || hasAlarm());
             drag.setTextColor(pulse?(hasAlarm()?0xFFFF8A80:0xFF90E0AA):0xFFB8C4CC);
             drag.setAlpha(pulse && (SystemClock.elapsedRealtime()/900)%2!=0?0.42f:1f);
         }
@@ -831,7 +987,11 @@ public class OverlayService extends Service {
             noticeCells[i].setVisibility(counts[i]>0?View.VISIBLE:View.GONE);
             if(counts[i]>0) {
                 setTextIfChanged(noticeCounts[i],(i==0?"WA ":"WB ")+counts[i]);
-                noticeCells[i].setAlpha(alpha);
+                boolean unreviewed=false,known=false;
+                for(WhatsAppNotifications.Conversation c:WhatsAppNotifications.snapshot(this))if(noticePackages[i].equals(c.pkg)){
+                    known=true;if(!c.revision.equals(reviewed.get(c.id)))unreviewed=true;
+                }
+                noticeCells[i].setAlpha(!known||unreviewed||test?alpha:1f);
                 noticeCells[i].setContentDescription((i==0?"WhatsApp ":"WhatsApp Business ")+counts[i]+" notificaciones pendientes");
             }
         }
@@ -924,8 +1084,7 @@ public class OverlayService extends Service {
     }
     private void openEditor(int i) {
         if(editing>=0) closeEditor();
-        finishTyping(); utility=0;noteEditing=false;drawUtility();
-        menuOpen=false; toolsMenu.setVisibility(View.GONE);
+        finishTyping(); if(!compact){utility=0;noteEditing=false;drawUtility();menuOpen=false;toolsMenu.setVisibility(View.GONE);}
         editing=i; long seconds=presets[i]/1000;
         editorDigits=String.format(Locale.US,"%02d%02d%02d",seconds/3600,seconds/60%60,seconds%60);
         replaceDigits=true; editorErrors[i].setText("");
@@ -1000,7 +1159,7 @@ public class OverlayService extends Service {
         return START_STICKY;
     }
     @Override public void onDestroy(){
-        active=false; handler.removeCallbacks(tick); if(torch!=null)torch.close(); silenceAlarm(); releaseWakeLock();
+        active=false;WhatsAppNotifications.maintain(this,false); handler.removeCallbacks(tick); if(torch!=null)torch.close(); silenceAlarm(); releaseWakeLock();
         if(batteryReceiverRegistered) unregisterReceiver(batteryReceiver);
         if(prefs!=null) persist();
         if(wm!=null && panel!=null){try{wm.removeView(panel);}catch(Exception ignored){}}

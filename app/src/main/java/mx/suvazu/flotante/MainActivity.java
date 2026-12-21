@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams permP=new LinearLayout.LayoutParams(-1,-2);permP.topMargin=dp(16);
         root.addView(permissions,permP);
         View spacer=new View(this);root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        TextView version=text("Versión 0.7",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
+        TextView version=text("Versión 0.8",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
         root.addView(version,new LinearLayout.LayoutParams(-1,-2));
     }
     private void renderPermissions(){
@@ -132,8 +132,16 @@ public class MainActivity extends Activity {
         root.addView(top,new LinearLayout.LayoutParams(-1,-2));
         addPermission(0,"▣","Mostrar sobre otras aplicaciones","Necesario para el flotante");
         addPermission(1,"🔔","Notificaciones de la aplicación","Recomendado para avisos y controles");
-        addPermission(2,"◉","Avisos de WhatsApp y WB","Opcional · solo detecta avisos, no mensajes");
+        addPermission(2,"◉","Avisos de WhatsApp y WB","Opcional · acceso a avisos y vistas previas si las activas");
         addPermission(3,"☀","Lámpara","Opcional · permiso de cámara para el flash");
+        android.widget.CheckBox preview=new android.widget.CheckBox(this);preview.setText("Ver mensajes y responder");preview.setTextColor(WHITE);
+        preview.setButtonTintList(ColorStateList.valueOf(GREEN));preview.setChecked(WhatsAppNotifications.previewEnabled(this));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(16);root.addView(preview,p);
+        TextView info=text("Lee las vistas previas disponibles de WA/WB solo mientras el flotante esté activo y desbloqueado. No guarda conversaciones.",13,MUTED,false);root.addView(info);
+        preview.setOnCheckedChangeListener((v,on)->{
+            getSharedPreferences("flotante",MODE_PRIVATE).edit().putBoolean(WhatsAppNotifications.PREVIEW,on).apply();
+            WhatsAppNotifications.maintain(this,true);
+        });
     }
     private void addPermission(int id,String icon,String label,String detail){
         LinearLayout card=cardRow();

@@ -1,96 +1,208 @@
 package mx.suvazu.flotante;
 
-import android.app.NotificationManager;
-import android.content.ComponentName;
-import android.content.Context;
-import android.os.Build;
-import android.os.SystemClock;
+import android.app.*;
+import android.content.*;
+import android.os.*;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
-/** Package, notification key only; no message content or external transmission. */
+/** Counts are available with notification permission; message previews are explicitly opt-in.
+ * No message, draft or notification content is written to disk or transmitted by this service. */
 public class WhatsAppNotifications extends NotificationListenerService {
-    public static final String WA="com.whatsapp", WB="com.whatsapp.w4b";
-    public static volatile int waCount, wbCount;
-    public static volatile boolean connected, readError;
-    public static volatile long lastEvent;
+    public static final String WA="com.whatsapp",WB="com.whatsapp.w4b";
+    public static final String PREVIEW="messagePreview";
+    public static volatile int waCount,wbCount;
+    public static volatile boolean connected,readError;
     private static WhatsAppNotifications instance;
-    private static long lastRetry=-60000, lastPoll=-60000;
-    private final Map<String,String> pending=new HashMap<>();
+    private static long lastRetry=-60000,lastPoll=-60000;
+    private static boolean wasAllowed;
+    private final Map<String,String> pending=new LinkedHashMap<>();
     private final Set<String> summaries=new HashSet<>();
+    private final Map<String,Conversation> details=new LinkedHashMap<>();
+    private static volatile List<Conversation> conversations=Collections.emptyList();
 
-    private static ComponentName component(Context c) { return new ComponentName(c,WhatsAppNotifications.class); }
-    public static boolean permitted(Context c) {
-        if(Build.VERSION.SDK_INT>=27) return c.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(component(c));
+    static final class Conversation {
+        final String id,key,pkg,title,body,revision;
+        final boolean summary;
+        final long posted;
+        private final PendingIntent open,reply;
+        private final RemoteInput input;
+        Conversation(String id,String key,String pkg,String title,String body,boolean summary,long posted,PendingIntent open,PendingIntent reply,RemoteInput input) {
+            this.id=id;this.key=key;this.pkg=pkg;this.title=title;this.body=body;
+            this.summary=summary;this.posted=posted;this.open=open;this.reply=reply;this.input=input;
+            revision=posted+":"+title.hashCode()+":"+body.hashCode();
+        }
+        boolean canReply(){return !summary&&reply!=null&&input!=null;}
+        String app(){return WA.equals(pkg)?"WA":"WB";}
+    }
+    private static ComponentName component(Context c){return new ComponentName(c,WhatsAppNotifications.class);}
+    public static boolean permitted(Context c){
+        if(Build.VERSION.SDK_INT>=27)return c.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(component(c));
         String grants=Settings.Secure.getString(c.getContentResolver(),"enabled_notification_listeners");
-        if(grants!=null) for(String s:grants.split(":")) if(component(c).equals(ComponentName.unflattenFromString(s))) return true;
+        if(grants!=null)for(String s:grants.split(":"))if(component(c).equals(ComponentName.unflattenFromString(s)))return true;
         return false;
     }
-    public static void maintain(Context c, boolean force) {
+    public static boolean previewEnabled(Context c){return c.getSharedPreferences("flotante",Context.MODE_PRIVATE).getBoolean(PREVIEW,false);}
+    static boolean unlocked(Context c){
+        KeyguardManager k=c.getSystemService(KeyguardManager.class);
+        PowerManager p=c.getSystemService(PowerManager.class);
+        return (k==null||!k.isDeviceLocked()&&!k.isKeyguardLocked())&&(p==null||p.isInteractive());
+    }
+    private static boolean allowPreview(Context c){return OverlayService.active&&previewEnabled(c)&&permitted(c)&&unlocked(c);}
+    public static List<Conversation> snapshot(Context c){return allowPreview(c)?conversations:Collections.emptyList();}
+    public static Conversation find(Context c,String id){
+        if(id!=null)for(Conversation n:snapshot(c))if(id.equals(n.id))return n;
+        return null;
+    }
+    private static void clearPreview(){conversations=Collections.emptyList();if(instance!=null)instance.details.clear();}
+    public static void maintain(Context c,boolean force){
         long now=SystemClock.elapsedRealtime();
-        if(!permitted(c)) { waCount=wbCount=0; return; }
-        if(connected && instance!=null) {
-            if(force || now-lastPoll>=5000) { lastPoll=now; instance.refresh(); }
-            if(!readError) return;
+        if(!permitted(c)){waCount=wbCount=0;clearPreview();wasAllowed=false;return;}
+        boolean allowed=allowPreview(c),changed=allowed!=wasAllowed;wasAllowed=allowed;
+        if(!allowed)clearPreview();
+        if(connected&&instance!=null){
+            if(force||changed||now-lastPoll>=5000){lastPoll=now;instance.refresh();}
+            if(!readError)return;
         }
-        if(force || now-lastRetry>=15000) {
-            lastRetry=now;
-            try { requestRebind(component(c)); } catch(RuntimeException ignored) {}
+        if(force||now-lastRetry>=15000){
+            lastRetry=now;try{requestRebind(component(c));}catch(RuntimeException ignored){}
         }
     }
-    public static String status(Context c) {
-        if(!permitted(c)) return "Sin permiso";
-        if(!connected) return "Permiso activo · sin conexión";
-        if(readError) return "Conectado · lectura limitada";
+    public static String status(Context c){
+        if(!permitted(c))return "Sin permiso";
+        if(!connected)return "Permiso activo · sin conexión";
+        if(readError)return "Conectado · lectura limitada";
         return "Conectado";
     }
-    private boolean supported(StatusBarNotification n) {
-        return n!=null && (WA.equals(n.getPackageName()) || WB.equals(n.getPackageName()));
+    private boolean supported(StatusBarNotification n){return n!=null&&(WA.equals(n.getPackageName())||WB.equals(n.getPackageName()));}
+    private void add(StatusBarNotification n){
+        if(!supported(n))return;
+        String key=n.getKey();pending.put(key,n.getPackageName());
+        boolean summary=(n.getNotification().flags&Notification.FLAG_GROUP_SUMMARY)!=0;
+        if(summary)summaries.add(key);else summaries.remove(key);
+        if(allowPreview(this)){
+            try{Conversation c=parse(n,summary);if(c!=null)details.put(key,c);else details.remove(key);}catch(RuntimeException malformed){details.remove(key);}
+        }else details.remove(key);
     }
-    private void add(StatusBarNotification n) {
-        if(!supported(n)) return;
-        pending.put(n.getKey(),n.getPackageName());
-        if((n.getNotification().flags & android.app.Notification.FLAG_GROUP_SUMMARY)!=0) summaries.add(n.getKey());
-        else summaries.remove(n.getKey());
-    }
-    private void publish() {
-        int wa=0,wb=0,ws=0,bs=0;
-        for(Map.Entry<String,String> e:pending.entrySet()) {
-            if(WA.equals(e.getValue())) { if(summaries.contains(e.getKey())) ws++; else wa++; }
-            else { if(summaries.contains(e.getKey())) bs++; else wb++; }
+    private static String string(Object o){return o instanceof CharSequence?o.toString():"";}
+    private static String bounded(String s,int max){return s.length()<=max?s:s.substring(0,max)+"…";}
+    private Conversation parse(StatusBarNotification s,boolean summary){
+        Notification n=s.getNotification();Bundle b=n.extras;
+        if(b==null)return null;
+        String pkg=s.getPackageName();
+        String title=string(b.get(Notification.EXTRA_CONVERSATION_TITLE));
+        if(title.isEmpty())title=string(b.get(Notification.EXTRA_TITLE));
+        if(title.isEmpty())title=WA.equals(pkg)?"WhatsApp":"WhatsApp Business";
+        title=bounded(title,180);
+        PendingIntent reply=null;RemoteInput input=null;
+        if(!summary&&n.actions!=null){
+            // Only an input designated for reply, not arbitrary notification actions.
+            for(Notification.Action a:n.actions){
+                if(a==null||a.actionIntent==null||!pkg.equals(a.actionIntent.getCreatorPackage()))continue;
+                boolean semantic=Build.VERSION.SDK_INT>=28&&a.getSemanticAction()==Notification.Action.SEMANTIC_ACTION_REPLY;
+                String actionTitle=string(a.title).toLowerCase(Locale.ROOT);
+                if(!semantic&&!(actionTitle.equals("reply")||actionTitle.equals("responder")||actionTitle.equals("respond")))continue;
+                RemoteInput[] inputs=a.getRemoteInputs();
+                if(inputs!=null&&inputs.length==1&&inputs[0].getAllowFreeFormInput()){reply=a.actionIntent;input=inputs[0];break;}
+            }
         }
-        waCount=wa>0?wa:ws; wbCount=wb>0?wb:bs;
+        Parcelable[] raw=b.getParcelableArray(Notification.EXTRA_MESSAGES);
+        boolean message=Notification.CATEGORY_MESSAGE.equals(n.category)||raw!=null||reply!=null||b.containsKey(Notification.EXTRA_CONVERSATION_TITLE);
+        if(!summary&&!message)return null;
+        StringBuilder body=new StringBuilder();
+        if(raw!=null&&!summary){
+            for(int i=Math.max(0,raw.length-6);i<raw.length;i++){
+                if(!(raw[i] instanceof Bundle))continue;
+                Bundle m=(Bundle)raw[i];String text=string(m.get("text"));
+                if(text.isEmpty())continue;
+                String sender=string(m.get("sender"));
+                if(Build.VERSION.SDK_INT>=28){
+                    Object person=m.get("sender_person");
+                    if(person instanceof Person)sender=string(((Person)person).getName());
+                }
+                if(body.length()>0)body.append("\n\n");
+                if(!sender.isEmpty()&&!sender.equals(title))body.append(bounded(sender,120)).append(": ");
+                body.append(bounded(text,2000));
+            }
+        }
+        if(body.length()==0&&!summary){
+            String text=string(b.get(Notification.EXTRA_BIG_TEXT));
+            if(text.isEmpty())text=string(b.get(Notification.EXTRA_TEXT));
+            if(text.isEmpty()){
+                CharSequence[] lines=b.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+                if(lines!=null)for(CharSequence line:lines){if(body.length()>0)body.append("\n");body.append(line);}
+            }else body.append(text);
+        }
+        if(summary){title=WA.equals(pkg)?"WhatsApp · avisos agrupados":"WB · avisos agrupados";body.setLength(0);body.append("Android no separó estas conversaciones. Abre la aplicación.");}
+        else if(body.length()==0)body.append("Vista previa no disponible. Abre la conversación.");
+        String shortcut=summary?null:n.getShortcutId();
+        String id=MessageLogic.identity(pkg,shortcut,s.getKey());
+        PendingIntent open=n.contentIntent;
+        if(open!=null&&!pkg.equals(open.getCreatorPackage()))open=null;
+        return new Conversation(id,s.getKey(),pkg,title,bounded(body.toString(),10000),summary,s.getPostTime(),open,reply,input);
     }
-    @Override public void onListenerConnected() {
-        super.onListenerConnected(); instance=this; connected=true; readError=false; refresh();
+    private void publish(){
+        int wa=0,wb=0,ws=0,bs=0;
+        for(Map.Entry<String,String> e:pending.entrySet()){
+            if(WA.equals(e.getValue())){if(summaries.contains(e.getKey()))ws++;else wa++;}
+            else{if(summaries.contains(e.getKey()))bs++;else wb++;}
+        }
+        waCount=wa>0?wa:ws;wbCount=wb>0?wb:bs;
+        if(!allowPreview(this)){clearPreview();return;}
+        LinkedHashMap<String,Conversation> next=new LinkedHashMap<>();
+        for(Conversation c:details.values()){
+            if(c.summary&&(WA.equals(c.pkg)?wa>0:wb>0))continue;
+            Conversation prev=next.get(c.id);
+            if(prev==null||prev.posted<=c.posted)next.put(c.id,c);
+        }
+        ArrayList<Conversation> ordered=new ArrayList<>();
+        for(Conversation previous:conversations){Conversation c=next.remove(previous.id);if(c!=null)ordered.add(c);}
+        ordered.addAll(next.values());conversations=Collections.unmodifiableList(ordered);
     }
-    @Override public void onListenerDisconnected() {
-        connected=false; instance=null; pending.clear(); summaries.clear(); waCount=wbCount=0;
-        super.onListenerDisconnected(); maintain(this,false);
+    @Override public void onListenerConnected(){super.onListenerConnected();instance=this;connected=true;readError=false;refresh();}
+    @Override public void onListenerDisconnected(){
+        connected=false;pending.clear();summaries.clear();clearPreview();instance=null;waCount=wbCount=0;
+        super.onListenerDisconnected();maintain(this,false);
     }
-    @Override public void onNotificationPosted(StatusBarNotification n) {
-        if(supported(n)) { lastEvent=SystemClock.elapsedRealtime(); add(n); publish(); }
-    }
-    @Override public void onNotificationRemoved(StatusBarNotification n) {
-        if(supported(n)) { lastEvent=SystemClock.elapsedRealtime(); pending.remove(n.getKey()); summaries.remove(n.getKey()); publish(); }
-    }
-    private void refresh() {
-        if(!connected) return;
-        try {
+    @Override public void onNotificationPosted(StatusBarNotification n){if(supported(n)){add(n);publish();}}
+    @Override public void onNotificationRemoved(StatusBarNotification n){if(supported(n)){pending.remove(n.getKey());summaries.remove(n.getKey());details.remove(n.getKey());publish();}}
+    private void refresh(){
+        if(!connected)return;
+        try{
             StatusBarNotification[] active=getActiveNotifications();
-            if(active==null) { readError=true; return; }
-            pending.clear(); summaries.clear();
+            if(active==null){readError=true;clearPreview();return;}
+            pending.clear();summaries.clear();details.clear();
             for(StatusBarNotification n:active) add(n);
-            readError=false; publish();
-        } catch(RuntimeException e) { readError=true; }
+            readError=false;publish();
+        }catch(RuntimeException e){readError=true;clearPreview();}
     }
-    @Override public void onDestroy() {
-        if(instance==this) { instance=null; connected=false; waCount=wbCount=0; }
-        super.onDestroy();
+    static boolean reply(Context context,Conversation displayed,String text){
+        if(displayed==null||text==null||text.trim().isEmpty()||!allowPreview(context))return false;
+        if(instance==null||!connected)return false;
+        instance.refresh();
+        if(readError)return false;
+        Conversation current=find(context,displayed.id);
+        if(current==null||!current.canReply()||!MessageLogic.sameRecipient(displayed.id,displayed.key,displayed.title,current.id,current.key,current.title)
+                ||!displayed.revision.equals(current.revision)||!displayed.body.equals(current.body))return false;
+        try{
+            Intent intent=new Intent();Bundle results=new Bundle();results.putCharSequence(current.input.getResultKey(),text);
+            RemoteInput.addResultsToIntent(new RemoteInput[]{current.input},intent,results);
+            if(Build.VERSION.SDK_INT>=28)RemoteInput.setResultsSource(intent,RemoteInput.SOURCE_FREE_FORM_INPUT);
+            current.reply.send(context,0,intent);
+            return true;
+        }catch(PendingIntent.CanceledException|RuntimeException e){return false;}
     }
+    static boolean open(Context context,Conversation displayed){
+        if(displayed==null||!unlocked(context))return false;
+        if(instance==null||!connected)return false;
+        instance.refresh();
+        if(readError)return false;
+        Conversation c=find(context,displayed.id);
+        if(c==null||!MessageLogic.sameRecipient(displayed.id,displayed.key,displayed.title,c.id,c.key,c.title))return false;
+        if(c.open!=null)try{c.open.send();return true;}catch(PendingIntent.CanceledException|RuntimeException ignored){}
+        return false;
+    }
+    @Override public void onDestroy(){if(instance==this){clearPreview();instance=null;connected=false;waCount=wbCount=0;}super.onDestroy();}
 }

@@ -65,6 +65,7 @@ final class NotesStore {
         if(!NoteLogic.hasText(get().text))return;
         get().active=!get().active;save();
     }
+    void finalizeNote(int position){if(position>=0&&position<notes.size()){notes.get(position).active=false;save();}}
     void font(int delta){fontSize=NoteLogic.clampFont(fontSize+delta);save();}
     void save(){
         try {

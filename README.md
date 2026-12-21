@@ -1,4 +1,4 @@
-# SuVaZu Flotante · Versión 0.7
+# SuVaZu Flotante · Versión 0.8
 
 Aplicación Android nativa sin conexión a Internet.
 
@@ -11,13 +11,13 @@ Aplicación Android nativa sin conexión a Internet.
 - Las alarmas de temporizador y batería usan sonido y vibración repetidos hasta pulsar Detener alarma, desde el panel o la notificación permanente. Si hay varias alarmas simultáneas, el botón reconoce todas las alertas que se muestran.
 - El teléfono puede limitar sonido/vibración por ajustes del sistema o detener el servicio; no se garantiza supervisión con la app cerrada.
 - Botón Cerrar aplicación en el menú flotante: cierra el panel y su notificación, silencia alarmas y pausa los temporizadores.
-- WA y WB: entra en Permisos → Avisos de WhatsApp y WB y concede el acceso a notificaciones. Los iconos parpadean suavemente mientras existan notificaciones activas, no necesariamente mensajes sin leer. El contador representa notificaciones, no mensajes. Toca el icono para abrir la aplicación correspondiente. No se consulta ni guarda el texto de mensajes; solo el paquete y la presencia de avisos.
+- WA y WB: entra en Permisos → Avisos de WhatsApp y WB y concede el acceso a notificaciones. Los iconos distinguen avisos activos, no necesariamente mensajes sin leer. Activa opcionalmente Ver mensajes y responder para ver las vistas previas de las notificaciones. La aplicación no accede al historial de WhatsApp.
 
 El acceso a notificaciones permite al sistema entregar las notificaciones de otras apps al servicio: el código ignora los paquetes distintos de WhatsApp y WhatsApp Business. No hay permiso de Internet.
 Mientras haya un temporizador activo o una alarma, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada; se libera al pausar o detener.
 
 ## APK
-En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v0.7-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v0.7.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
+En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v0.8-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v0.8.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
 APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
 
@@ -26,17 +26,19 @@ APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones
 - Menú de seis herramientas con submenús para los dos cronómetros y dos contadores/temporizadores. Lámpara: necesita el permiso de cámara, usa solo el flash, se apaga al cerrar el panel si fue encendida por él. Puede estar indisponible si otra aplicación usa la cámara.
 - Calculadora ampliada (350 dp, limitada al ancho disponible), resultado verde grande, teclas de 56 dp. Copia el resultado o agrega un importe a una nota de texto. Al cerrarla, se restaura el ancho normal.
 - Ajustes: permiso y conexión WA/WB, recuentos, reconexión manual y automática, prueba visual de ocho segundos (simulada) y selección de los cuatro niveles de batería.
-- El indicador usa las notificaciones activas de ambos paquetes y agrupa resúmenes, sin leer contenido. Puede incluir otros avisos aparte de los mensajes. Si no aparece, comprobar estado de conexión y recuentos en Ajustes. No está garantizado que MIUI mantenga el servicio conectado.
+- El indicador usa las notificaciones activas de ambos paquetes y agrupa resúmenes. Solo consulta contenido con autorización explícita. Puede incluir otros avisos aparte de los mensajes. Si no aparece, comprobar estado de conexión y recuentos en Ajustes. No está garantizado que MIUI mantenga el servicio conectado.
 - La aplicación no usa Internet y guarda las notas en el dispositivo. Las notas no se sincronizan entre dispositivos.
 
-## Notas rápidas 0.7
-- Notas de texto libre: copia texto de cualquier aplicación y pulsa Pegar. Se conservan los saltos de línea y se añade el texto si ya hay una nota. Editar permite corregir, insertar o borrar texto. Listo vuelve a lectura. El pegado solicita temporalmente el foco a Android; si no se permite, mantén pulsado el campo y selecciona Pegar.
-- Varias notas: ‹ / ›, +, copiar, tamaño de letra A− / A＋, guardado automático y borrado confirmado. Pegar activa la nota sin desactivar las anteriores. Activar fija cada nota por separado y ✓ Activa permite desactivarla.
-- Al minimizar aparecen el asidero y un icono amarillo numerado por cada nota activa. Toca uno para leer la nota o cambiar a otra; repite el toque o pulsa ✕ para ocultarla. Si no caben todos los iconos, desliza la fila horizontalmente. Los temporizadores siguen corriendo.
-- Los datos estructurados de 0.5 se convierten en texto si se conserva la instalación y sus datos. Desinstalar la versión anterior borra las notas guardadas, así que copia el texto importante primero. No se lee el portapapeles automáticamente.
+## Notas rápidas
+- Toca el texto para escribir; mantén pulsado para pegar, copiar, cortar o seleccionar mediante el menú de Android. Guardado automático y letra ajustable.
+- Varias notas independientes: ‹ / ›, +, copiar, activar/desactivar y borrado confirmado. Las notas nuevas se activan al introducir texto.
+- En modo mini aparece un icono por nota activa. Un toque abre la nota; − la minimiza, ✕ la finaliza (retira su icono, sin borrar el texto). Desliza horizontalmente si no caben todos los iconos.
 
-
-## Pantalla principal 0.7
-- Inicio oscuro, estado real del servicio y un único botón Activar / Desactivar aplicación.
-- Permisos en un solo apartado: superposición (necesario), notificaciones de la app (recomendado), acceso a avisos de WA/WB y cámara para lámpara (opcionales). Cada fila indica su estado real y abre la autorización correspondiente de Android.
-- Las notas activas se guardan individualmente; si permanecen los datos de la 0.6, la nota previamente activa se conserva. Si es necesario desinstalar por una firma distinta, se borrarán los datos locales.
+## Accesos independientes y mensajes
+- Modo mini: cada cronómetro y temporizador seleccionado, en marcha o con alarma tiene su propio icono. Toca para controlar solo ese instrumento. El temporizador vencido parpadea; permite detener su alarma sin afectar las demás.
+- Permisos o Ajustes → Ver mensajes y responder (desactivado inicialmente). Las notificaciones de WA y WB se separan por identificador de conversación si Android lo proporciona, o por aviso individual; si solo hay un resumen, se muestra un acceso agrupado.
+- Toca un icono para consultar la vista previa, copiarla explícitamente a una nota nueva, abrir la conversación o responder si la notificación ofrece una acción de respuesta directa compatible.
+- Cuatro respuestas rápidas personalizables en Ajustes: rellenan el borrador; solo Enviar ejecuta la acción. Si el aviso cambia de destinatario o deja de estar disponible se bloquea el envío; WhatsApp gestiona el envío efectivo.
+- No se guarda historial de mensajes ni borradores; la vista previa requiere panel activo y dispositivo desbloqueado. Solo se guardan notas explícitas y las plantillas de respuesta. No se requiere permiso de Internet.
+- La pantalla principal conserva Activar / Desactivar aplicación y el apartado único de permisos.
+- Antes de publicar comercialmente, establecer una firma de producción permanente; no almacenar claves privadas en el repositorio.

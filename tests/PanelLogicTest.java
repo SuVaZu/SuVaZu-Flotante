@@ -50,6 +50,18 @@ public class PanelLogicTest {
         expect(!note1&&note2,"clearing one note leaves other active");
         expect(!NoteLogic.activeAfterEdit(false,"old","edited",false),"inactive note stays inactive until explicit activation");
         expect(NoteLogic.activeAfterEdit(false,"old","pasted",true),"paste activates note");
+        String wa=MessageLogic.identity("com.whatsapp","contacto","k1");
+        expect(wa.equals(MessageLogic.identity("com.whatsapp","contacto","k2")),"stable conversation shortcut");
+        expect(!wa.equals(MessageLogic.identity("com.whatsapp.w4b","contacto","k1")),"separate WA and WB");
+        expect(!MessageLogic.identity("com.whatsapp",null,"k1").equals(MessageLogic.identity("com.whatsapp",null,"k2")),"no title based merge");
+        expect(MessageLogic.sameRecipient(wa,"k1","Ana",wa,"k1","Ana"),"exact reply target");
+        expect(!MessageLogic.sameRecipient(wa,"k1","Ana",wa,"k2","Ana"),"changed notification blocks reply");
+        expect(!MessageLogic.sameRecipient(wa,"k1","Ana",wa,"k1","Otro"),"changed recipient blocks reply");
+        expect(MessageLogic.timeShortcut(false,true,false),"running tool appears");
+        expect(MessageLogic.timeShortcut(false,false,true),"expired timer appears");
+        expect(MessageLogic.timeShortcut(true,false,false),"selected stopped tool appears");
+        expect(!MessageLogic.timeShortcut(false,false,false),"unused tool hidden");
+        expect(MessageLogic.defaults().length==4,"four customizable replies");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }
