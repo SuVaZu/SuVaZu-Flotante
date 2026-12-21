@@ -5,49 +5,66 @@ import org.json.*;
 import java.util.ArrayList;
 
 final class NotesStore {
-    static final class Item {
-        String text; boolean done;
-        Item(String text,boolean done){this.text=text;this.done=done;}
-    }
-    static final class Note {
-        String amount="", title="", draft="";
-        ArrayList<Item> items=new ArrayList<>();
-    }
+    static final class Note { String text=""; }
     final ArrayList<Note> notes=new ArrayList<>();
-    int index;
+    int index,activeIndex=-1,fontSize;
     private final SharedPreferences prefs;
+
     NotesStore(SharedPreferences p) {
         prefs=p;
+        boolean legacy=false;
         try {
             JSONArray all=new JSONArray(p.getString("quickNotes","[]"));
             for(int i=0;i<all.length();i++) {
                 JSONObject j=all.getJSONObject(i); Note n=new Note();
-                n.amount=j.optString("amount"); n.title=j.optString("title"); n.draft=j.optString("draft");
-                JSONArray items=j.optJSONArray("items");
-                if(items!=null) for(int k=0;k<items.length();k++) {
-                    JSONObject item=items.getJSONObject(k);
-                    n.items.add(new Item(item.optString("text"),item.optBoolean("done")));
+                if(j.has("text")) n.text=j.optString("text","");
+                else {
+                    legacy=true;
+                    JSONArray items=j.optJSONArray("items");
+                    String[] lines=new String[items==null?0:items.length()];
+                    for(int k=0;k<lines.length;k++){
+                        JSONObject item=items.getJSONObject(k);
+                        lines[k]=(item.optBoolean("done")?"✓ ":"")+item.optString("text","");
+                    }
+                    n.text=NoteLogic.legacy(j.optString("title"),j.optString("amount"),lines,j.optString("draft"));
                 }
                 notes.add(n);
             }
-        } catch(JSONException ignored) {}
-        if(notes.isEmpty()) notes.add(new Note());
+        } catch(JSONException ignored){}
+        if(notes.isEmpty())notes.add(new Note());
         index=Math.max(0,Math.min(notes.size()-1,p.getInt("quickNoteIndex",0)));
+        activeIndex=p.getInt("activeNoteIndex",legacy?index:-1);
+        if(activeIndex<0 || activeIndex>=notes.size() || !NoteLogic.hasText(notes.get(activeIndex).text))activeIndex=-1;
+        fontSize=NoteLogic.clampFont(p.getInt("noteFontSize",18));
+        if(legacy) save();
     }
     Note get(){return notes.get(index);}
+    Note active(){return activeIndex>=0 && activeIndex<notes.size() && NoteLogic.hasText(notes.get(activeIndex).text)?notes.get(activeIndex):null;}
     void next(int step){index=Math.max(0,Math.min(notes.size()-1,index+step));save();}
     void add(){notes.add(new Note());index=notes.size()-1;save();}
-    void delete(){notes.remove(index);if(notes.isEmpty())notes.add(new Note());index=Math.min(index,notes.size()-1);save();}
+    void delete(){
+        activeIndex=NoteLogic.afterDelete(activeIndex,index);notes.remove(index);
+        if(notes.isEmpty())notes.add(new Note());index=Math.min(index,notes.size()-1);save();
+    }
+    void update(Note note,String text,boolean activate){
+        boolean wasBlank=!NoteLogic.hasText(note.text);
+        note.text=text;
+        int i=notes.indexOf(note);
+        if(!NoteLogic.hasText(text) && i==activeIndex)activeIndex=-1;
+        else if(NoteLogic.hasText(text) && i>=0 && (activate || (wasBlank && activeIndex<0)))activeIndex=i;
+        save();
+    }
+    void toggleActive(){
+        if(!NoteLogic.hasText(get().text))return;
+        activeIndex=activeIndex==index?-1:index;save();
+    }
+    void font(int delta){fontSize=NoteLogic.clampFont(fontSize+delta);save();}
     void save(){
         try {
             JSONArray all=new JSONArray();
-            for(Note n:notes) {
-                JSONObject j=new JSONObject().put("amount",n.amount).put("title",n.title).put("draft",n.draft);
-                JSONArray items=new JSONArray();
-                for(Item item:n.items) items.put(new JSONObject().put("text",item.text).put("done",item.done));
-                j.put("items",items); all.put(j);
-            }
-            prefs.edit().putString("quickNotes",all.toString()).putInt("quickNoteIndex",index).apply();
+            for(Note n:notes)all.put(new JSONObject().put("text",n.text));
+            prefs.edit().putString("quickNotes",all.toString()).putInt("quickNoteIndex",index)
+                .putInt("activeNoteIndex",activeIndex).putInt("noteFontSize",fontSize).apply();
         }catch(JSONException ignored){}
     }
 }

@@ -36,6 +36,13 @@ public class PanelLogicTest {
         expect(CalculatorLogic.evaluate("−5+9").equals("4"),"negative");
         boolean zero=false;try{CalculatorLogic.evaluate("1÷0");}catch(ArithmeticException e){zero=true;}
         expect(zero,"zero division rejected");
+        expect(NoteLogic.append("1 hamburguesa\n$50","Portón negro").equals("1 hamburguesa\n$50\nPortón negro"),"paste append");
+        expect(NoteLogic.append("a\n","b").equals("a\nb"),"preserve line breaks");
+        expect(NoteLogic.legacy("Cliente","49",new String[]{"2 tacos","✓ Salsa"},"Refresco").equals("Cliente\n2 tacos\n✓ Salsa\nRefresco\nCobrar: $49"),"legacy note migration");
+        expect(NoteLogic.afterDelete(2,1)==1,"active note tracks removal before");
+        expect(NoteLogic.afterDelete(2,2)==-1,"active note removed");
+        expect(NoteLogic.afterDelete(1,2)==1,"active note unchanged");
+        expect(NoteLogic.clampFont(50)==30 && NoteLogic.clampFont(1)==14,"font bounds");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }
