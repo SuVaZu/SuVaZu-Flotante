@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
         title.setText("SuVaZu Flotante"); title.setTextSize(28); title.setTextColor(Color.rgb(28,39,51)); title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
         TextView desc = new TextView(this);
-        desc.setText("Hora y batería siempre visibles arriba. Abre hasta 2 cronómetros y 2 temporizadores debajo. Arrastra el panel desde su encabezado para moverlo.");
+        desc.setText("Hora y batería arriba. Doble toque en los seis puntos para ocultar o restaurar. Calculadora, lámpara, notas y hasta dos cronómetros y temporizadores.");
         desc.setTextColor(Color.DKGRAY); desc.setTextSize(16); desc.setPadding(0,dp(16),0,dp(22));
         root.addView(desc);
         Button start = button("Mostrar panel flotante");
@@ -50,7 +50,12 @@ public class MainActivity extends Activity {
         noticeInfo.setTextSize(14); noticeInfo.setTextColor(Color.DKGRAY); root.addView(noticeInfo);
         status = new TextView(this);
         status.setTextColor(Color.DKGRAY); status.setPadding(0,dp(20),0,0); status.setTextSize(14); root.addView(status);
-        setContentView(root);
+        Button flash=button("Autorizar lámpara");
+        flash.setOnClickListener(v->requestTorch());
+        root.addView(flash);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(root);
+        setContentView(scroll);
+        if(getIntent().getBooleanExtra("torchPermission",false)) requestTorch();
         if (Build.VERSION.SDK_INT >= 35) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
@@ -60,7 +65,12 @@ public class MainActivity extends Activity {
             root.requestApplyInsets();
         }
     }
-    @Override protected void onResume() { super.onResume(); if(status != null) status.setText(Settings.canDrawOverlays(this) ? "Permiso de superposición concedido" : "Primero debes autorizar: Mostrar sobre otras aplicaciones"); }
+    @Override protected void onResume() { super.onResume(); WhatsAppNotifications.maintain(this,true); if(status != null) status.setText((Settings.canDrawOverlays(this) ? "Permiso de superposición concedido" : "Primero debes autorizar: Mostrar sobre otras aplicaciones")+"\nWA/WB: "+WhatsAppNotifications.status(this)); }
+    private void requestTorch() {
+        if(checkSelfPermission(Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.CAMERA},20);
+        else Toast.makeText(this,"Lámpara autorizada. Usa el menú flotante.",Toast.LENGTH_SHORT).show();
+    }
     private void startOverlay() {
         if(!Settings.canDrawOverlays(this)) {
             Intent in = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));

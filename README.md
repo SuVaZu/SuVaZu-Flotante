@@ -1,4 +1,4 @@
-# SuVaZu Flotante · Versión 0.4
+# SuVaZu Flotante · Versión 0.5
 
 Aplicación Android nativa sin conexión a Internet.
 
@@ -17,6 +17,14 @@ El acceso a notificaciones permite al sistema entregar las notificaciones de otr
 Mientras haya un temporizador activo o una alarma, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada; se libera al pausar o detener.
 
 ## APK
-En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v0.4-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v0.4.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
+En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v0.5-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v0.5.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
 APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
+
+## Novedades 0.5
+- Doble toque en los seis puntos: queda únicamente el asidero, que se puede mover o volver a expandir. En modo oculto parpadea en verde ante avisos WA/WB y en rojo ante alarma. Los temporizadores siguen funcionando.
+- Menú de seis herramientas con submenús para los dos cronómetros y dos contadores/temporizadores. Lámpara: necesita el permiso de cámara, usa solo el flash, se apaga al cerrar el panel si fue encendida por él. Puede estar indisponible si otra aplicación usa la cámara.
+- Calculadora decimal, copia y transferencia del resultado a Cobrar de la nota activa. Notas locales con nombre opcional, importe, lista de pedidos marcables, varias notas y copia. Pulsa Listo para cerrar el teclado; se guarda automáticamente. Borrar exige confirmación.
+- Ajustes: permiso y conexión WA/WB, recuentos, reconexión manual y automática, prueba visual de ocho segundos (simulada) y selección de los cuatro niveles de batería.
+- El indicador usa las notificaciones activas de ambos paquetes y agrupa resúmenes, sin leer contenido. Puede incluir otros avisos aparte de los mensajes. Si no aparece, comprobar estado de conexión y recuentos en Ajustes. No está garantizado que MIUI mantenga el servicio conectado.
+- La aplicación no usa Internet y guarda las notas en el dispositivo. Las notas no se sincronizan entre dispositivos.

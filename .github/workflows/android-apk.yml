@@ -21,14 +21,14 @@ jobs:
       - name: Pruebas de tiempos y umbrales
         run: |
           mkdir -p /tmp/suvazu-tests
-          javac -d /tmp/suvazu-tests app/src/main/java/mx/suvazu/flotante/PanelLogic.java tests/PanelLogicTest.java
+          javac -d /tmp/suvazu-tests app/src/main/java/mx/suvazu/flotante/PanelLogic.java app/src/main/java/mx/suvazu/flotante/CalculatorLogic.java tests/PanelLogicTest.java
           java -cp /tmp/suvazu-tests mx.suvazu.flotante.PanelLogicTest
       - name: Compilar APK
         run: gradle --no-daemon assembleDebug
       - name: Nombrar APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk SuVaZu-Flotante-v0.4.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SuVaZu-Flotante-v0.5.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: SuVaZu-Flotante-v0.4-APK
-          path: SuVaZu-Flotante-v0.4.apk
+          name: SuVaZu-Flotante-v0.5-APK
+          path: SuVaZu-Flotante-v0.5.apk
           if-no-files-found: error

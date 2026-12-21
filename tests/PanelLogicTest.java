@@ -29,6 +29,13 @@ public class PanelLogicTest {
         expect(PanelLogic.crossedBattery(mask,30)==0,"30 not rearmed below 31");
         mask=PanelLogic.rearmBattery(mask,31);
         expect(PanelLogic.crossedBattery(mask,30)==30,"recharged above 30");
+        expect(CalculatorLogic.evaluate("12.5+2×3").equals("18.5"),"operator precedence");
+        expect(CalculatorLogic.evaluate("0.1+0.2").equals("0.3"),"decimal exactness");
+        expect(CalculatorLogic.evaluate("100×15%").equals("15"),"percentage");
+        expect(CalculatorLogic.evaluate("10÷4").equals("2.5"),"division");
+        expect(CalculatorLogic.evaluate("−5+9").equals("4"),"negative");
+        boolean zero=false;try{CalculatorLogic.evaluate("1÷0");}catch(ArithmeticException e){zero=true;}
+        expect(zero,"zero division rejected");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }
