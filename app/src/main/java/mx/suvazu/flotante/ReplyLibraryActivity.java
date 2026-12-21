@@ -23,13 +23,14 @@ public final class ReplyLibraryActivity extends Activity {
     private EditText titleField,categoryField,variantField,bodyField;
     private CheckBox favoriteField;
     private boolean busy,detail;
+    private int visibleLimit=20;
     private TextView importStatus;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);library=new ReplyLibrary(this);
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(0);
         if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
         if(state!=null){
-            filter=state.getString("filter","");query=state.getString("query","");
+            filter=state.getString("filter","");query=state.getString("query","");visibleLimit=state.getInt("visibleLimit",20);
             try{String json=state.getString("draft");if(json!=null)draft=ReplyLibrary.Entry.parse(new org.json.JSONObject(json));
                 String raw=state.getString("imported");if(raw!=null){org.json.JSONArray arr=new org.json.JSONArray(raw);for(int i=0;i<arr.length();i++)imported.add(ReplyLibrary.Attachment.parse(arr.getJSONObject(i)));}
             }catch(org.json.JSONException ignored){}
@@ -37,7 +38,7 @@ public final class ReplyLibraryActivity extends Activity {
         if(draft!=null)editor();else home();
     }
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putString("filter",filter);out.putString("query",query);
+        super.onSaveInstanceState(out);out.putString("filter",filter);out.putString("query",query);out.putInt("visibleLimit",visibleLimit);
         if(draft!=null)try{captureDraft();out.putString("draft",draft.json().toString());org.json.JSONArray a=new org.json.JSONArray();for(ReplyLibrary.Attachment f:imported)a.put(f.json());out.putString("imported",a.toString());}catch(org.json.JSONException ignored){}
     }
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -75,28 +76,43 @@ public final class ReplyLibraryActivity extends Activity {
         space(root,12);HorizontalScrollView filters=new HorizontalScrollView(this);filters.setHorizontalScrollBarEnabled(false);filterRow=row();filters.addView(filterRow,new HorizontalScrollView.LayoutParams(-2,-2));root.addView(filters);
         list=column();space(root,12);root.addView(list);
         populateFilters();populateList();
-        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=s.toString();populateList();}public void afterTextChanged(Editable e){}});
+        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=s.toString();visibleLimit=20;populateList();}public void afterTextChanged(Editable e){}});
     }
     private void populateFilters(){
         filterRow.removeAllViews();chip("Todas","");chip("★ Favoritas","*");
         for(String cat:library.categories())chip(cat,cat);
     }
     private void chip(String label,String key){
-        boolean selected=filter.equals(key);Button b=button(label,selected?0xFF665431:CARD,selected?GOLD:MUTED,()->{filter=key;populateFilters();populateList();});
+        boolean selected=filter.equals(key);Button b=button(label,selected?0xFF665431:CARD,selected?GOLD:MUTED,()->{filter=key;visibleLimit=20;populateFilters();populateList();});
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(41));p.rightMargin=dp(7);filterRow.addView(b,p);
     }
     private void populateList(){
         list.removeAllViews();ArrayList<ReplyLibrary.Entry> entries=library.query(filter,query);
         if(entries.isEmpty()){TextView empty=text("No hay respuestas. Crea una con texto, fotos o PDF.",15,MUTED,false);empty.setPadding(dp(10),dp(30),dp(10),0);list.addView(empty);return;}
-        for(ReplyLibrary.Entry e:entries){
+        for(ReplyLibrary.Entry e:entries.subList(0,Math.min(entries.size(),visibleLimit))){
             LinearLayout card=column();card.setBackground(bg(CARD,15));card.setPadding(dp(14),dp(13),dp(14),dp(13));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(11);list.addView(card,cp);
             LinearLayout top=row();LinearLayout names=column();names.addView(text(e.category.toUpperCase(Locale.ROOT),11,GOLD,true));names.addView(text(e.label(),18,WHITE,true));top.addView(names,new LinearLayout.LayoutParams(0,-2,1));
             top.addView(button(e.favorite?"★":"☆",e.favorite?0xFF665431:FIELD,GOLD,()->{e.favorite=!e.favorite;library.put(e);populateList();}),new LinearLayout.LayoutParams(dp(43),dp(43)));card.addView(top);
             if(!e.body.isEmpty()){TextView preview=text(e.body,15,MUTED,false);preview.setMaxLines(3);preview.setEllipsize(android.text.TextUtils.TruncateAt.END);preview.setPadding(0,dp(7),0,dp(6));card.addView(preview);}
-            if(!e.files.isEmpty()){TextView label=text("▧  "+e.files.size()+" archivo"+(e.files.size()==1?"":"s")+"  ·  "+e.files.get(0).name,12,GREEN,true);label.setMaxLines(2);card.addView(label);}
+            if(!e.files.isEmpty()){addThumbnails(card,e.files,3);TextView label=text("▧  "+e.files.size()+" archivo"+(e.files.size()==1?"":"s")+"  ·  "+e.files.get(0).name,12,GREEN,true);label.setMaxLines(2);card.addView(label);}
             space(card,9);LinearLayout controls=row();card.addView(controls);
             action(controls,"Usar",TEAL,GREEN,()->prepare(e));action(controls,"Editar",FIELD,WHITE,()->edit(e));action(controls,"⋯",FIELD,MUTED,()->more(e));
         }
+        if(entries.size()>visibleLimit)wide(list,"Mostrar más respuestas",CARD,GOLD,()->{visibleLimit+=20;populateList();});
+    }
+    private void addThumbnails(LinearLayout parent,List<ReplyLibrary.Attachment> files,int limit){
+        LinearLayout tiles=row();LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(80));tp.topMargin=dp(5);tp.bottomMargin=dp(7);parent.addView(tiles,tp);
+        for(int i=0;i<Math.min(limit,files.size());i++){
+            ReplyLibrary.Attachment f=files.get(i);
+            FrameLayout tile=new FrameLayout(this);tile.setBackground(bg(FIELD,10));tile.setClipToOutline(true);
+            Bitmap image=ReplyLibrary.thumbnail(this,f,160);
+            if(image!=null){ImageView preview=new ImageView(this);preview.setImageBitmap(image);preview.setScaleType(ImageView.ScaleType.CENTER_CROP);tile.addView(preview,new FrameLayout.LayoutParams(-1,-1));}
+            else{TextView badge=text(f.mime.equals("application/pdf")?"PDF":"▧",18,GREEN,true);badge.setGravity(Gravity.CENTER);tile.addView(badge,new FrameLayout.LayoutParams(-1,-1));}
+            tile.setContentDescription(f.name);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);p.rightMargin=dp(6);tiles.addView(tile,p);
+        }
+        if(files.size()>limit){TextView extra=text("+"+(files.size()-limit),20,GOLD,true);extra.setGravity(Gravity.CENTER);extra.setBackground(bg(FIELD,10));tiles.addView(extra,new LinearLayout.LayoutParams(dp(45),-1));}
+        if(files.size()<limit){View spacer=new View(this);tiles.addView(spacer,new LinearLayout.LayoutParams(0,-1,limit-files.size()));}
     }
     private void more(ReplyLibrary.Entry e){
         new AlertDialog.Builder(this).setTitle(e.label()).setItems(new String[]{"Duplicar respuesta","Eliminar respuesta"},(d,which)->{
@@ -132,8 +148,7 @@ public final class ReplyLibraryActivity extends Activity {
             LinearLayout line=row();line.setPadding(dp(9),dp(6),dp(9),dp(6));line.setBackground(bg(CARD,10));
             if(f.mime.startsWith("image/")){
                 ImageView photo=new ImageView(this);photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                try{BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeFile(ReplyLibrary.file(this,f.id).getPath(),bounds);
-                    BitmapFactory.Options small=new BitmapFactory.Options();small.inSampleSize=1;while(Math.max(bounds.outWidth,bounds.outHeight)/small.inSampleSize>220)small.inSampleSize*=2;photo.setImageBitmap(BitmapFactory.decodeFile(ReplyLibrary.file(this,f.id).getPath(),small));}catch(RuntimeException ignored){}
+                photo.setImageBitmap(ReplyLibrary.thumbnail(this,f,120));
                 line.addView(photo,new LinearLayout.LayoutParams(dp(48),dp(48)));
             }else line.addView(text("PDF",12,GREEN,true),new LinearLayout.LayoutParams(dp(42),-2));
             TextView filename=text(f.name,13,WHITE,false);filename.setPadding(dp(8),0,dp(6),0);filename.setMaxLines(2);line.addView(filename,new LinearLayout.LayoutParams(0,-2,1));
@@ -176,7 +191,7 @@ public final class ReplyLibraryActivity extends Activity {
         for(String variable:fields){label(variable.toUpperCase(Locale.ROOT));EditText f=field("","Completar "+variable,false);inputs.put(variable,f);root.addView(f);}
         label("VISTA PREVIA");EditText preview=field(e.body,"Sin texto",true);root.addView(preview);
         if(!inputs.isEmpty())wide(root,"Completar mensaje",CARD,GOLD,()->{try{Map<String,String> vals=new HashMap<>();for(Map.Entry<String,EditText> item:inputs.entrySet())vals.put(item.getKey(),item.getValue().getText().toString());preview.setText(ReplyLogic.render(e.body,vals));}catch(IllegalArgumentException ex){toast(ex.getMessage());}});
-        if(!e.files.isEmpty()){label("ARCHIVOS");for(ReplyLibrary.Attachment f:e.files){TextView t=text("▧  "+f.name,14,GREEN,false);t.setPadding(0,dp(5),0,dp(5));root.addView(t);}}
+        if(!e.files.isEmpty()){label("ARCHIVOS");addThumbnails(root,e.files,3);for(ReplyLibrary.Attachment f:e.files){TextView t=text("▧  "+f.name,14,GREEN,false);t.setPadding(0,dp(5),0,dp(5));root.addView(t);}}
         wide(root,"Copiar texto",CARD,WHITE,()->{String s=preview.getText().toString();if(valid(s,false)){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("SuVaZu",s));toast("Texto copiado");}});
         wide(root,e.files.isEmpty()?"Compartir mensaje":"Compartir archivos y texto",TEAL,GREEN,()->{String s=preview.getText().toString();if(valid(s,!e.files.isEmpty())&&!ReplyLibrary.share(this,s,e.files))toast("No se pudo compartir");});
     }

@@ -44,7 +44,7 @@ final class PinStore {
         String id=existing==null?UUID.randomUUID().toString():existing.id;
         String conversation=c!=null?c.id:existing!=null?existing.conversation:"";
         String title=c!=null?c.title:existing!=null?existing.title:alias;
-        for(Pin p:all)if(!p.id.equals(id)&&p.pkg.equals(pkg)&&(!safePhone.isEmpty()&&p.phone.equals(safePhone)||!conversation.isEmpty()&&conversation.contains("|shortcut:")&&p.conversation.equals(conversation)))return p;
+        for(Pin p:all)if(!p.id.equals(id)&&p.pkg.equals(pkg)&&(!safePhone.isEmpty()&&p.phone.equals(safePhone)||!conversation.isEmpty()&&conversation.contains("|shortcut:")&&p.conversation.equals(conversation))){if(c!=null)session.put(p.id,new String[]{c.id,c.key,c.title});return p;}
         Pin out=new Pin(id,pkg,conversation,title,alias,safePhone);
         if(existing!=null)all.remove(existing);all.add(out);if(c!=null)session.put(out.id,new String[]{c.id,c.key,c.title});save();return out;
     }

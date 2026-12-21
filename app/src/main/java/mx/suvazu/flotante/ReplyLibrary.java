@@ -77,6 +77,18 @@ final class ReplyLibrary {
         }catch(Exception e){dst.delete();throw new IOException(e.getMessage()==null?"No se pudo importar":e.getMessage(),e);}
         return new Attachment(id,name,mime,size);
     }
+    static android.graphics.Bitmap thumbnail(Context context,Attachment f,int max){
+        if(!f.mime.startsWith("image/"))return null;
+        try{
+            String path=file(context,f.id).getPath();
+            android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(path,bounds);
+            if(bounds.outWidth<=0||bounds.outHeight<=0)return null;
+            android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize=1;while(Math.max(bounds.outWidth,bounds.outHeight)/opts.inSampleSize>max*2)opts.inSampleSize*=2;
+            return android.graphics.BitmapFactory.decodeFile(path,opts);
+        }catch(RuntimeException e){return null;}
+    }
     static boolean share(Context context,String text,List<Attachment> files){
         try{
             Intent i=new Intent(files.size()>1?Intent.ACTION_SEND_MULTIPLE:Intent.ACTION_SEND);
