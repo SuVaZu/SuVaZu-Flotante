@@ -62,6 +62,13 @@ public class PanelLogicTest {
         expect(MessageLogic.timeShortcut(true,false,false),"selected stopped tool appears");
         expect(!MessageLogic.timeShortcut(false,false,false),"unused tool hidden");
         expect(MessageLogic.defaults().length==4,"four customizable replies");
+        expect(ReplyLogic.fields("Hola {nombre}, {tiempo} min. {nombre}").size()==2,"deduplicate variable fields");
+        java.util.Map<String,String> vars=new java.util.HashMap<>();vars.put("nombre","SuVaZu");vars.put("tiempo","15");vars.put("importe","$50");
+        expect(ReplyLogic.render("Hola {nombre}: {tiempo} min, {importe}",vars).equals("Hola SuVaZu: 15 min, $50"),"render custom variables");
+        boolean incomplete=false;try{ReplyLogic.render("{dirección}",vars);}catch(IllegalArgumentException e){incomplete=true;}expect(incomplete,"missing variables rejected");
+        expect(ReplyLogic.phone("+52 229 123 4567").equals("522291234567"),"international phone validation");
+        expect(ReplyLogic.phone("Cliente 1").isEmpty(),"do not infer numbers from labels");
+        expect(ReplyLogic.initials("Mary Pollo").equals("MP"),"pin initials");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }

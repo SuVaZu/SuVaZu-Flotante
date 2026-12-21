@@ -1,4 +1,4 @@
-# SuVaZu Flotante · Versión 0.8
+# SuVaZu Flotante · Versión 0.9
 
 Aplicación Android nativa sin conexión a Internet.
 
@@ -17,7 +17,7 @@ El acceso a notificaciones permite al sistema entregar las notificaciones de otr
 Mientras haya un temporizador activo o una alarma, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada; se libera al pausar o detener.
 
 ## APK
-En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v0.8-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v0.8.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
+En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v0.9-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v0.9.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
 APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
 
@@ -38,7 +38,15 @@ APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones
 - Modo mini: cada cronómetro y temporizador seleccionado, en marcha o con alarma tiene su propio icono. Toca para controlar solo ese instrumento. El temporizador vencido parpadea; permite detener su alarma sin afectar las demás.
 - Permisos o Ajustes → Ver mensajes y responder (desactivado inicialmente). Las notificaciones de WA y WB se separan por identificador de conversación si Android lo proporciona, o por aviso individual; si solo hay un resumen, se muestra un acceso agrupado.
 - Toca un icono para consultar la vista previa, copiarla explícitamente a una nota nueva, abrir la conversación o responder si la notificación ofrece una acción de respuesta directa compatible.
-- Cuatro respuestas rápidas personalizables en Ajustes: rellenan el borrador; solo Enviar ejecuta la acción. Si el aviso cambia de destinatario o deja de estar disponible se bloquea el envío; WhatsApp gestiona el envío efectivo.
+- Biblioteca de respuestas personalizables: selecciona una plantilla para rellenar el borrador; solo Enviar ejecuta la acción. Si el aviso cambia de destinatario o deja de estar disponible se bloquea el envío; WhatsApp gestiona el envío efectivo.
 - No se guarda historial de mensajes ni borradores; la vista previa requiere panel activo y dispositivo desbloqueado. Solo se guardan notas explícitas y las plantillas de respuesta. No se requiere permiso de Internet.
 - La pantalla principal conserva Activar / Desactivar aplicación y el apartado único de permisos.
 - Antes de publicar comercialmente, establecer una firma de producción permanente; no almacenar claves privadas en el repositorio.
+
+## Novedades 0.9
+- Calculadora: historial local de operaciones válidas, con hora, expresión y resultado. Toca un resultado para recuperarlo; × borra una operación; Borrar todo requiere confirmar. Se muestran por páginas y no se limita el número guardado.
+- Chats anclados: ancla desde una conversación compatible o crea un acceso manual en Chats anclados indicando WA/WB, nombre y número internacional. Los iconos permanecen sin avisos. Si existe una notificación identificable, abre su vista previa; de lo contrario, un número explícito permite acceder al chat mediante el enlace de WhatsApp. Si no hay número, solo se puede abrir directamente mientras exista el aviso compatible. Elimina el anclaje con × sin borrar la conversación. No se deduce un destinatario a partir del nombre.
+- Biblioteca: menú Respuestas, pantalla principal o selector dentro de una vista previa. Busca, filtra por categoría/favoritas, crea o edita, duplica variantes, elimina respuestas. Las cuatro respuestas de 0.8 se migran al abrir por primera vez si no existía la biblioteca.
+- Campos dinámicos: {nombre}, {tiempo}, {importe}, {dirección} o un campo propio escrito entre llaves. Completar mensaje resuelve los campos; puedes ajustar la vista previa antes de copiar, compartir o usar texto en el chat.
+- Archivos: elige hasta 12 imágenes/PDF por respuesta desde el selector de Android (25 MB por archivo). Se copian a almacenamiento privado de la app y se comparten mediante permisos temporales de lectura, sin permisos generales de almacenamiento ni de Internet. El menú Compartir de Android permite elegir la aplicación y destinatario; algunas apps podrían manejar el texto/adjuntos por separado. La respuesta directa de WA/WB continúa limitada a texto y notificaciones compatibles; nunca adjunta archivos automáticamente.
+- Al desinstalar se pierden los archivos y datos locales. APK de prueba: firma de depuración distinta de las versiones anteriores.
