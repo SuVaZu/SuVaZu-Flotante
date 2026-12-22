@@ -58,6 +58,7 @@ final class NotesStore {
         if(notes.isEmpty())notes.add(new Note());index=Math.min(index,notes.size()-1);save();
     }
     void update(Note note,String text,boolean activate){
+        if(!notes.contains(note))return;
         note.active=NoteLogic.activeAfterEdit(note.active,note.text,text,activate);
         note.text=text;save();
     }

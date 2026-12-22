@@ -120,12 +120,12 @@ public class MainActivity extends Activity {
         root.addView(permissions,permP);
         LinearLayout replies=cardRow();
         TextView replyGlyph=text("▤",25,GOLD,true);replyGlyph.setGravity(Gravity.CENTER);replies.addView(replyGlyph,new LinearLayout.LayoutParams(dp(47),dp(54)));
-        LinearLayout replyWords=new LinearLayout(this);replyWords.setOrientation(LinearLayout.VERTICAL);replyWords.addView(text("Respuestas rápidas",18,WHITE,true));replyWords.addView(text("Categorías, variantes, imágenes y PDF",13,MUTED,false));
+        LinearLayout replyWords=new LinearLayout(this);replyWords.setOrientation(LinearLayout.VERTICAL);replyWords.addView(text("Mi espacio",18,WHITE,true));replyWords.addView(text("Respuestas, favoritos, notas e historial",13,MUTED,false));
         replies.addView(replyWords,new LinearLayout.LayoutParams(0,-2,1));replies.addView(text("›",27,MUTED,true),new LinearLayout.LayoutParams(dp(24),-2));
-        replies.setOnClickListener(v->startActivity(new Intent(this,ReplyLibraryActivity.class)));
+        replies.setOnClickListener(v->startActivity(new Intent(this,MySpaceActivity.class)));
         LinearLayout.LayoutParams replyP=new LinearLayout.LayoutParams(-1,-2);replyP.topMargin=dp(12);root.addView(replies,replyP);
         View spacer=new View(this);root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        TextView version=text("Versión 1.1",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
+        TextView version=text("Versión 1.2",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
         root.addView(version,new LinearLayout.LayoutParams(-1,-2));
     }
     private void renderPermissions(){

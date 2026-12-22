@@ -42,6 +42,31 @@ public class OverlayService extends Service {
     private PinStore pins;
     private ChatArchive archive;
     private static OverlayService activeInstance;
+    private static Object managementOwner;
+
+    // A full-screen manager must not be obscured by the system overlay. The
+    // service and alarms keep running. Only the floating view is hidden.
+    static void beginManagement(Object owner){
+        managementOwner=owner;
+        OverlayService s=activeInstance;
+        if(s!=null&&s.panel!=null){
+            s.finishTyping();
+            if(s.quickNoteIndex>=0||s.quickPinId!=null||s.quickChatId!=null||s.pinEditorOpen||s.chatPickerOpen)s.minimizeQuick();
+            s.panel.setVisibility(View.GONE);
+        }
+    }
+    static void endManagement(Object owner){
+        if(managementOwner!=owner)return;
+        managementOwner=null;
+        OverlayService s=activeInstance;
+        if(s!=null&&s.panel!=null){
+            // Invalidate note fields and list controls after full-screen edits.
+            s.openedFavorites.removeIf(id->{PinStore.Pin p=s.pins.get(id);return p==null||!p.pinned;});
+            if(s.utility==2||s.utility==3||s.utility==4||s.utility==5||s.utility==6){s.noteDeleteConfirm=false;s.historyClearConfirm=false;s.drawUtility();}
+            else s.applyPanelMode();
+            s.panel.setVisibility(View.VISIBLE);
+        }
+    }
     private final java.util.Map<String,String> dismissed=new java.util.HashMap<>();
     private final java.util.Set<String> openedFavorites=new java.util.HashSet<>();
     private final java.util.Map<String,java.util.Set<String>> hiddenLive=new java.util.HashMap<>();
@@ -182,8 +207,8 @@ public class OverlayService extends Service {
         boolean sameBoot=bootCount>=0 && prefs.getInt("bootCount",-2)==bootCount;
         batteryTriggeredMask=prefs.getInt("batteryMask",0);
         batteryEnabled=prefs.getInt("batteryEnabled",15);
-        notes=new NotesStore(prefs);
-        pins=new PinStore(prefs);archive=new ChatArchive(prefs);library=new ReplyLibrary(this);history=new CalculationHistory(prefs);
+        PersonalSpaceData data=PersonalSpaceData.get(this);
+        notes=data.notes;pins=data.pins;archive=data.archive;history=data.history;library=new ReplyLibrary(this);
         try{org.json.JSONObject j=new org.json.JSONObject(prefs.getString("closedNotices","{}"));java.util.Iterator<String> keys=j.keys();while(keys.hasNext()){String key=keys.next();dismissed.put(key,j.getString(key));}}catch(org.json.JSONException ignored){}
         batteryAlert=prefs.getInt("batteryAlert",0);
         for(int i=0;i<4;i++) showing[i]=prefs.getBoolean("show"+i,false);
@@ -209,6 +234,7 @@ public class OverlayService extends Service {
         buildPanel();
         torch=new TorchController(this,handler,this::updateLamp); updateLamp();
         active=true;activeInstance=this;
+        if(managementOwner!=null)panel.setVisibility(View.GONE);
         WhatsAppNotifications.maintain(this,true);
         monitorBattery();
         refreshTimers();

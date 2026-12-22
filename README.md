@@ -17,7 +17,7 @@ El acceso a notificaciones permite al sistema entregar las notificaciones de otr
 Mientras haya un temporizador activo o una alarma, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada; se libera al pausar o detener.
 
 ## APK
-En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v1.1-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v1.1.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
+En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v1.2-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v1.2.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
 APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
 
@@ -67,3 +67,9 @@ APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones
 - Los mensajes se dibujan como burbujas, a la izquierda para los remitentes identificados y a la derecha para las respuestas propias. Si no se conoce el remitente se indica, sin adivinar. Mantén pulsado un mensaje para copiarlo, llevarlo a una nota u ocultarlo/eliminarlo localmente.
 - Ajustes → Guardar historial local de favoritos (desactivado por defecto). Guarda solo el texto de las notificaciones visibles mientras el panel está activo, con permiso, vistas previas activadas y dispositivo desbloqueado; incluye respuestas entregadas explícitamente a WA/WB para enviar. No confirma entrega real ni lee el historial de WhatsApp. Desactivar deja de guardar, pero conserva el historial existente hasta borrarlo. No accede a archivos completos de mensajes ni a chats antiguos. El borrado local no elimina mensajes de WA/WB.
 - Historial local de favoritos y mensajes individuales se pueden borrar manualmente. El texto guardado se mantiene en el almacenamiento privado de la app (sin Internet ni copias automáticas). La visualización requiere dispositivo desbloqueado.
+
+## Novedades 1.2
+- La pantalla principal agrupa Respuestas rápidas, Contactos favoritos, Notas e Historial de calculadora en Mi espacio. Permisos y Activar/Desactivar aplicación permanecen separados.
+- Se puede administrar estos contenidos sin iniciar el panel. Se reutilizan los datos locales existentes; no hay bibliotecas duplicadas. Los anclajes y notas activas se reflejan en el modo mini.
+- Las notas se editan directamente con guardado automático; favoritos permiten abrir chat con número, anclar/desanclar, editar y consultar o borrar historial local. El historial de calculadora permite copiar resultados, eliminar operaciones o borrar todo con confirmación.
+- Mientras se administra Mi espacio o la biblioteca a pantalla completa, se oculta la vista flotante para dejar espacio al teclado y a los controles; al salir se restaura. Los cronómetros, temporizadores, avisos y alarmas siguen funcionando mientras el servicio está activo.

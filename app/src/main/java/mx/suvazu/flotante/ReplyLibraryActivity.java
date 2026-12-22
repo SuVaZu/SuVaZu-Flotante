@@ -272,5 +272,7 @@ public final class ReplyLibraryActivity extends Activity {
     }
     private boolean valid(String s,boolean attachment){if(!ReplyLogic.fields(s).isEmpty()){toast("Completa los campos antes de usar la respuesta");return false;}if(!attachment&&s.trim().isEmpty()){toast("No hay texto");return false;}return true;}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+    @Override protected void onResume(){super.onResume();OverlayService.beginManagement(this);}
+    @Override protected void onPause(){OverlayService.endManagement(this);super.onPause();}
     @Override public void onBackPressed(){if(draft!=null)discard();else if(detail||categoryPage)home();else super.onBackPressed();}
 }
