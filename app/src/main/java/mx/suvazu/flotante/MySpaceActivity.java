@@ -184,7 +184,11 @@ public final class MySpaceActivity extends Activity {
             top.addView(text(pin.pinned?"Anclado":"Favorito",12,pin.pinned?GREEN:GOLD,true));c.addView(top);
             space(c,6);LinearLayout r=row();c.addView(r);
             action(r,pin.pinned?"Desanclar":"Anclar",TEAL,GREEN,()->{data.pins.setPinned(pin,!pin.pinned);render();});
-            action(r,"Abrir chat",FIELD,WHITE,()->{if(!PinStore.open(this,pin))toast("Necesitas guardar su número para abrir el chat sin un aviso.");});
+            action(r,"Abrir chat",FIELD,WHITE,()->{
+                WhatsAppNotifications.Conversation live=data.pins.live(this,pin);
+                if(live!=null&&WhatsAppNotifications.open(this,live))return;
+                if(!PinStore.open(this,pin))toast(pin.phone.isEmpty()?"Guarda su número para abrir el chat sin un aviso.":"No se pudo abrir el chat.");
+            });
             LinearLayout r2=row();c.addView(r2);
             action(r2,"Historial",FIELD,WHITE,()->{selectedPin=pin.id;go(CHAT);});
             action(r2,"Editar",FIELD,GOLD,()->favoriteEditor(pin));
@@ -239,7 +243,7 @@ public final class MySpaceActivity extends Activity {
         if(start>0)wide(root,"Ver mensajes anteriores",CARD,WHITE,()->{visibleLimit+=40;render();});
         for(ChatMessage m:messages.subList(start,messages.size())){
             LinearLayout c=card();boolean outgoing=m.direction==ChatMessage.OUT;
-            c.setBackground(bg(outgoing?TEAL:CARD,15));c.addView(text(m.label(),14,outgoing?GREEN:GOLD,true));c.addView(text(m.text,17,WHITE,false));c.addView(text(date.format(new Date(m.time)),12,MUTED,false));
+            c.setBackground(bg(outgoing?TEAL:CARD,15));c.addView(text(m.label(),14,outgoing?GREEN:GOLD,true));c.addView(text(m.text,17,WHITE,false));c.addView(text(date.format(new Date(m.time))+(m.handedOff?" · Solicitud de envío":""),12,MUTED,false));
             LinearLayout r=row();c.addView(r);action(r,"Copiar",FIELD,WHITE,()->copy(m.text));action(r,"Eliminar",FIELD,0xFFFFC6C6,()->{data.archive.hide(pin.id,m);render();});
         }
     }

@@ -1,4 +1,4 @@
-# SuVaZu Flotante · Versión 1.1
+# SuVaZu Flotante · Versión 1.2
 
 Aplicación Android nativa sin conexión a Internet.
 
