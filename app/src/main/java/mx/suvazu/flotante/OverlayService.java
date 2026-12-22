@@ -32,7 +32,8 @@ public class OverlayService extends Service {
     private WindowManager wm;
     private WindowManager.LayoutParams lp;
     private LinearLayout panel, toolsMenu, body, alertPanel, noticeRow, header, utilityPanel;
-    private TextView drag, noticeStatus;
+    private ImageButton drag;
+    private TextView noticeStatus;
     private Button lampButton, pinButton, alarmSilence;
     private ImageButton lampMini;
     private PanelGestures gestures;
@@ -92,8 +93,9 @@ public class OverlayService extends Service {
     private LinearLayout quickNoteContent;
     private EditText noteField;
     private TextView noteView;
-    private boolean compact, quickNoteOpen, notesTyping, noteEditing, noteDeleteConfirm;
-    private int utility=0; // 1 calculator, 2 notes, 3 settings, 7 chronometers, 8 timers
+    private boolean compact, miniUtilityOpen, quickNoteOpen, notesTyping, noteEditing, noteDeleteConfirm;
+    private int utility=0; // 1 calculator, 2 notes, 3 settings, 7 chronometers, 8 timers, 9 quick timer selector
+    private int launchTimerSlot=-1;
     private long testNoticeUntil;
     private int batteryEnabled=15;
     private NotesStore notes;
@@ -171,9 +173,6 @@ public class OverlayService extends Service {
     private final long[] presets=new long[2], remaining=new long[2], deadline=new long[2];
     private final boolean[] timerRunning=new boolean[2];
     private final LinearLayout[] editors=new LinearLayout[2];
-    private final TextView[] editorValues=new TextView[2], editorErrors=new TextView[2];
-    private String editorDigits="";
-    private boolean replaceDigits;
     private int editing=-1;
     private int bootCount=-1;
     private final Button[] playButton = new Button[2];
@@ -232,7 +231,7 @@ public class OverlayService extends Service {
             startedAt[i]=running[i]?anchor:SystemClock.elapsedRealtime();
         }
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Panel SuVaZu",NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Panel FLAY",NotificationManager.IMPORTANCE_LOW));
         Notification n=buildNotification();
         if(Build.VERSION.SDK_INT>=34) startForeground(1001,n,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1001,n);
@@ -254,7 +253,7 @@ public class OverlayService extends Service {
         Intent intent=new Intent(this,MainActivity.class);
         PendingIntent pi=PendingIntent.getActivity(this,0,intent,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder builder=new Notification.Builder(this,CHANNEL)
-                .setContentTitle(hasAlarm()?"SuVaZu Flotante — alarma":"SuVaZu Flotante activo")
+                .setContentTitle(hasAlarm()?"FLAY — alarma":"FLAY activo")
                 .setContentText(hasAlarm()?alarmLabel():"Toca para abrir los controles de la app")
                 .setSmallIcon(android.R.drawable.ic_menu_recent_history).setOngoing(true).setContentIntent(pi)
                 .setOnlyAlertOnce(true);
@@ -367,9 +366,10 @@ public class OverlayService extends Service {
         battery.setSingleLine(true);
         battery.setAutoSizeTextTypeUniformWithConfiguration(12,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         header.addView(battery,new LinearLayout.LayoutParams(dp(54),dp(43)));
-        drag=btn("☷");
+        drag=iconButton(R.drawable.ic_flay_menu,"Menú",0xFFE8BE73,0xFF344450,this::toggleToolsMenu);
+        drag.setImageTintList(null);
         drag.setContentDescription("Menú. Un toque abre o cierra; mantén pulsado y arrastra para mover; doble toque cambia entre vista normal y Accesos activos");
-        drag.setGravity(Gravity.CENTER);header.addView(drag,new LinearLayout.LayoutParams(dp(42),dp(41)));
+        drag.setPadding(dp(5),dp(5),dp(5),dp(5));header.addView(drag,new LinearLayout.LayoutParams(dp(42),dp(41)));
         lampMini=iconButton(R.drawable.ic_flashlight,"Apagar lámpara",0xFFFFD36B,0xFF665431,this::turnLampOff);
         LinearLayout.LayoutParams lampP=new LinearLayout.LayoutParams(dp(40),dp(38));lampP.leftMargin=dp(3);header.addView(lampMini,lampP);lampMini.setVisibility(View.GONE);
         quickNoteStrip=new HorizontalScrollView(this);
@@ -412,11 +412,11 @@ public class OverlayService extends Service {
         drag.setOnTouchListener(gestures);
         toolsMenu=new LinearLayout(this); toolsMenu.setOrientation(LinearLayout.VERTICAL);
         LinearLayout r1=row(),r2=row(); toolsMenu.addView(r1);toolsMenu.addView(r2);
-        toolTile(r1,"◴","Cronómetro",()->openUtility(7));
-        toolTile(r1,"⌛","Temporizador",()->openUtility(8));
+        toolTile(r1,"◴","Cronómetro",this::startNewChrono);
+        toolTile(r1,"⌛","Temporizador",this::selectNewTimer);
         toolTile(r1,"▦","Calculadora",()->openUtility(1));
         toolTile(r2,"▤","Notas",()->openUtility(2));
-        lampButton=toolTile(r2,"☀","Lámpara",()->{menuOpen=false;applyPanelMode();toggleLamp();});
+        lampButton=toolTile(r2,"☀","Lámpara",()->{menuOpen=false;if(compact)miniUtilityOpen=false;applyPanelMode();toggleLamp();});
         toolTile(r2,"⚙","Ajustes",()->openUtility(3));
 
         Button close = btn("Cerrar aplicación");
@@ -488,8 +488,9 @@ public class OverlayService extends Service {
     }
     private void toggleToolsMenu(){
         finishTyping();if(editing>=0)closeEditor();
-        boolean open=compact||!menuOpen;
-        if(compact)setCompact(false);
+        boolean open=!menuOpen;
+        if(compact){closeQuickContent();miniUtilityOpen=false;}
+        if(utility==9){utility=0;launchTimerSlot=-1;}
         menuOpen=open;applyPanelMode();
         if(open)bodyScroll.smoothScrollTo(0,0);
     }
@@ -541,7 +542,8 @@ public class OverlayService extends Service {
     }
     private void setCompact(boolean value) {
         closeQuickContent();finishTyping();if(editing>=0)closeEditor();
-        compact=value;
+        compact=value;miniUtilityOpen=false;
+        if(utility==9){utility=0;launchTimerSlot=-1;}
         menuOpen=false;toolsMenu.setVisibility(View.GONE);
         if(!compact&&(utility==2||utility==4||utility==6))drawUtility();else applyPanelMode();
         prefs.edit().putBoolean("compact",value).apply();
@@ -600,8 +602,9 @@ public class OverlayService extends Service {
         for(String key:list.keySet())width+=key.startsWith("t:")?96:key.startsWith("p:")?109:54;
         return width;
     }
+    private int visibleUtility(){return compact&&!miniUtilityOpen?0:utility;}
     private int desiredWidth(java.util.Map<String,String> list){
-        return Math.min(dp(PanelLogic.panelWidth(compact,quickNoteOpen,menuOpen,utility,
+        return Math.min(dp(PanelLogic.panelWidth(compact,quickNoteOpen,menuOpen,visibleUtility(),
             hasAlarm()||noticeRow.getVisibility()==View.VISIBLE,lampActive(),compactContentWidth(list))),screenWidth());
     }
     private void resizeIfNeeded(){
@@ -617,11 +620,13 @@ public class OverlayService extends Service {
         lampMini.setVisibility(compact&&lampActive()?View.VISIBLE:View.GONE);
         quickNoteStrip.setVisibility(compact&&!list.isEmpty()?View.VISIBLE:View.GONE);
         if(compact)renderShortcutButtons(list);
-        toolsMenu.setVisibility(!compact&&menuOpen?View.VISIBLE:View.GONE);
-        utilityPanel.setVisibility(!compact&&!menuOpen&&utility!=0?View.VISIBLE:View.GONE);
-        bodyScroll.setVisibility(!compact&&(menuOpen||utility!=0)?View.VISIBLE:View.GONE);
-        quickNoteScroll.setVisibility(compact&&quickNoteOpen?View.VISIBLE:View.GONE);
-        boolean tiny=compact&&!quickNoteOpen;
+        int shownUtility=visibleUtility();
+        toolsMenu.setVisibility(menuOpen?View.VISIBLE:View.GONE);
+        utilityPanel.setVisibility(!menuOpen&&shownUtility!=0?View.VISIBLE:View.GONE);
+        bodyScroll.setVisibility(menuOpen||shownUtility!=0?View.VISIBLE:View.GONE);
+        quickNoteScroll.setVisibility(compact&&quickNoteOpen&&!menuOpen?View.VISIBLE:View.GONE);
+        boolean tiny=compact&&!quickNoteOpen&&!menuOpen&&shownUtility==0;
+        drag.setImageResource(compact?R.drawable.ic_flay_active:R.drawable.ic_flay_menu);
         panel.setPadding(dp(tiny?2:7),dp(tiny?2:5),dp(tiny?2:7),dp(tiny?2:6));
         panel.setBackground(bg(0xF5202B35,tiny?11:15));
         boolean timeChip=false;for(String key:list.keySet())if(key.startsWith("t:"))timeChip=true;
@@ -629,7 +634,7 @@ public class OverlayService extends Service {
         lampMini.getLayoutParams().height=dp(timeChip?44:38);lampMini.requestLayout();
         quickNoteStrip.getLayoutParams().height=dp(timeChip?47:40);quickNoteStrip.requestLayout();
         for(int i=0;i<4;i++)if(sections[i]!=null)sections[i].setVisibility(
-            PanelLogic.timeSectionVisible(compact,quickNoteOpen,quickTimeIndex,menuOpen,utility,i)?View.VISIBLE:View.GONE);
+            PanelLogic.timeSectionVisible(compact,quickNoteOpen,quickTimeIndex,menuOpen,shownUtility,i)?View.VISIBLE:View.GONE);
         alertPanel.setVisibility(hasAlarm()&&!compact?View.VISIBLE:View.GONE);
         refreshNotices();
         lp.width=desiredWidth(list);constrainPosition();wm.updateViewLayout(panel,lp);
@@ -712,7 +717,9 @@ public class OverlayService extends Service {
         if(key.startsWith("b:")){batteryAlert=0;persist();syncAlarms();applyPanelMode();return;}
         if(key.startsWith("a:")){launchPackage(key.substring(2));return;}
         if(!compact||key.equals(shortcutSelected())){if(compact)minimizeQuick();return;}
-        closeQuickContent();
+        if(editing>=0)closeEditor();
+        closeQuickContent();menuOpen=false;miniUtilityOpen=false;
+        if(utility==9){utility=0;launchTimerSlot=-1;}
         if(key.startsWith("n:")){
             int id=Integer.parseInt(key.substring(2));if(notes.activeAt(id)==null){applyPanelMode();return;}
             quickNoteOpen=true;quickNoteIndex=id;drawQuickNote();
@@ -854,7 +861,7 @@ public class OverlayService extends Service {
     private void confirmRemoveFavorite(PinStore.Pin p){
         finishTyping();quickNoteContent.removeAllViews();pinEditorOpen=true;
         quickNoteContent.addView(quickTitle("QUITAR FAVORITO",0xFFFFD36B,null));
-        quickNoteContent.addView(txt("Se quitará "+p.alias+" y su historial guardado en SuVaZu. WhatsApp no se modifica.",14,0xFFB9C7D0,false));
+        quickNoteContent.addView(txt("Se quitará "+p.alias+" y su historial guardado en FLAY. WhatsApp no se modifica.",14,0xFFB9C7D0,false));
         addWide(quickNoteContent,"Confirmar",()->{archive.removeFavorite(p.id);pins.remove(p);openedFavorites.remove(p.id);minimizeQuick();});
         addWide(quickNoteContent,"Cancelar",()->{clearChatPane();showPinned(p);applyPanelMode();});
     }
@@ -874,7 +881,7 @@ public class OverlayService extends Service {
     }
     private void openLibraryManager(){
         finishTyping();setCompact(true);
-        try{startActivity(new Intent(this,ReplyLibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){toast("Abre la biblioteca desde SuVaZu Flotante");}
+        try{startActivity(new Intent(this,ReplyLibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){toast("Abre la biblioteca desde FLAY");}
     }
     private void drawReplySelection(LinearLayout parent,boolean chat){
         addWide(parent,chat?"‹ Volver al mensaje":"Administrar biblioteca",chat?this::returnFromPicker:this::openLibraryManager);
@@ -1104,7 +1111,9 @@ public class OverlayService extends Service {
         parent.addView(smallButton(name,action),p);
     }
     private void openUtility(int n) {
-        finishTyping(); if(editing>=0)closeEditor(); menuOpen=false; toolsMenu.setVisibility(View.GONE);
+        finishTyping(); if(editing>=0)closeEditor();
+        if(compact){closeQuickContent();miniUtilityOpen=true;}
+        menuOpen=false; toolsMenu.setVisibility(View.GONE);
         utility=n;noteDeleteConfirm=false;noteEditing=false;drawUtility();
         bodyScroll.smoothScrollTo(0,0);
     }
@@ -1114,13 +1123,50 @@ public class OverlayService extends Service {
         if(utility==0){applyPanelMode();return;}
         utilityPanel.setPadding(dp(3),dp(2),dp(3),dp(3));
         LinearLayout title=row();title.setGravity(Gravity.CENTER_VERTICAL);
-        TextView sectionTitle=txt(utility==1?"Calculadora":utility==2?"Notas":utility==4?"Respuestas rápidas":utility==5?"Historial":utility==6?"Favoritos":utility==7?"Cronómetros":utility==8?"Temporizadores":"Ajustes",15,0xFFFFD36B,true);
+        TextView sectionTitle=txt(utility==1?"Calculadora":utility==2?"Notas":utility==4?"Respuestas rápidas":utility==5?"Historial":utility==6?"Favoritos":utility==7?"Cronómetros":utility==8?"Temporizadores":utility==9?"Temporizador":"Ajustes",15,0xFFFFD36B,true);
         sectionTitle.setGravity(Gravity.CENTER_VERTICAL);title.addView(sectionTitle,new LinearLayout.LayoutParams(0,dp(34),1));
         if(utility==2){Button plus=smallButton("＋",()->noteNavigate(notes::add));plus.setTextSize(20);plus.setContentDescription("Nueva nota");compactAction(title,plus,36,34);}
-        Button hide=smallButton("✕",()->{finishTyping();utility=0;noteEditing=false;drawUtility();});
+        Button hide=smallButton("✕",this::closeUtility);
         hide.setTextSize(17);hide.setContentDescription("Cerrar apartado");compactAction(title,hide,36,34);utilityPanel.addView(title);
-        if(utility==1)drawCalculator();else if(utility==2)drawNotes();else if(utility==4)drawReplySelection(utilityPanel,false);else if(utility==5)drawHistory();else if(utility==6)managePins();else if(utility==3)drawSettings();
+        if(utility==1)drawCalculator();else if(utility==2)drawNotes();else if(utility==4)drawReplySelection(utilityPanel,false);else if(utility==5)drawHistory();else if(utility==6)managePins();else if(utility==3)drawSettings();else if(utility==9)drawLaunchTimer();
         applyPanelMode();
+    }
+    private void closeUtility(){
+        finishTyping();if(editing>=0)closeEditor();launchTimerSlot=-1;utility=0;miniUtilityOpen=false;noteEditing=false;drawUtility();
+    }
+    private int freeChrono(){return PanelLogic.firstFree(showing[0],running[0],false,showing[1],running[1],false);}
+    private int freeTimer(){return PanelLogic.firstFree(showing[2],timerRunning[0],timerAlert[0],showing[3],timerRunning[1],timerAlert[1]);}
+    private void startNewChrono(){
+        int id=freeChrono();
+        if(id<0){toast("Los dos cronómetros están ocupados");openUtility(7);return;}
+        storedMs[id]=0;startedAt[id]=SystemClock.elapsedRealtime();running[id]=true;
+        setTimeActive(id,true);playButton[id].setText("Ⅱ");persist();updateChrono(id);
+        afterQuickStart(7);
+    }
+    private void selectNewTimer(){
+        refreshTimers();launchTimerSlot=freeTimer();
+        if(launchTimerSlot<0){toast("Los dos temporizadores están ocupados");openUtility(8);return;}
+        openUtility(9);
+    }
+    private void drawLaunchTimer(){
+        final int id=launchTimerSlot;
+        if(id<0)return;
+        utilityPanel.addView(timerSelector(15,minutes->{
+            if(freeTimer()!=id){toast("El espacio cambió. Selecciona de nuevo.");selectNewTimer();return;}
+            launchTimerSlot=-1;startTimer(id,minutes);afterQuickStart(8);
+        },this::closeUtility));
+    }
+    private void afterQuickStart(int detail){
+        if(compact){
+            closeUtility(); // keep the active shortcut visible without restoring the clock
+        }else openUtility(detail);
+        handler.removeCallbacks(tick);handler.post(tick);
+    }
+    private void startTimer(int id,int minutes){
+        long ms=PanelLogic.minutesToMillis(minutes);
+        presets[id]=remaining[id]=ms;deadline[id]=SystemClock.elapsedRealtime()+ms;
+        timerAlert[id]=false;timerSoundUntil[id]=0;timerRunning[id]=true;setTimeActive(id+2,true);
+        persist();refreshTimers();syncAlarms();
     }
     private void drawCalculator() {
         calcDisplay=txt(calc.isEmpty()?"0":calc,36,0xFF90E0AA,true);
@@ -1194,7 +1240,7 @@ public class OverlayService extends Service {
         calcDisplay.setText(calc.isEmpty()?"0":calc);
     }
     private void copy(String text){
-        ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("SuVaZu",text));toast("Copiado");
+        ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("FLAY",text));toast("Copiado");
     }
     private TextView makeNoteText(String text){
         TextView t=txt(text,notes.fontSize,Color.WHITE,false);
@@ -1299,7 +1345,7 @@ public class OverlayService extends Service {
         addWide(utilityPanel,"Permisos",()->{
             try{startActivity(new Intent(this,MainActivity.class).putExtra(MainActivity.EXTRA_PERMISSIONS,true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));}
-            catch(Exception e){toast("Abre SuVaZu Flotante para revisar permisos");}
+            catch(Exception e){toast("Abre FLAY para revisar permisos");}
         });
         CheckBox preview=new CheckBox(this);preview.setText("Ver mensajes y responder");preview.setTextColor(Color.WHITE);
         preview.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFF90E0AA));
@@ -1433,7 +1479,7 @@ public class OverlayService extends Service {
         if(noticeStatus!=null) setTextIfChanged(noticeStatus,WhatsAppNotifications.status(this)+"\nWA: "+WhatsAppNotifications.waCount+" · WB: "+WhatsAppNotifications.wbCount);
         if(drag!=null) {
             boolean pulse=compact && test;
-            drag.setTextColor(pulse?0xFF90E0AA:0xFFB8C4CC);
+            if(pulse)drag.setColorFilter(0xFF90E0AA);else drag.clearColorFilter();
             drag.setAlpha(pulse && (SystemClock.elapsedRealtime()/900)%2!=0?0.42f:1f);
         }
         float alpha=(SystemClock.elapsedRealtime()/900)%2==0?1f:0.48f;
@@ -1505,63 +1551,66 @@ public class OverlayService extends Service {
         sections[i+2]=section;section.setVisibility(View.GONE);addTimeCard(section);
     }
     private void makeEditor(int i,LinearLayout section) {
-        LinearLayout editor=new LinearLayout(this); editor.setOrientation(LinearLayout.VERTICAL);
-        editor.setPadding(dp(3),dp(5),dp(3),dp(5));
-        editor.setBackground(bg(0xFF293946,10));
-        TextView hint=txt("HORAS : MINUTOS : SEGUNDOS",10,0xFFC5D1D8,true); hint.setGravity(Gravity.CENTER);
-        editor.addView(hint);
-        TextView value=txt("00:00:00",24,Color.WHITE,true); value.setGravity(Gravity.CENTER);
-        editor.addView(value,new LinearLayout.LayoutParams(-1,dp(38))); editorValues[i]=value;
-        TextView error=txt("",10,0xFFFF8A80,false); error.setGravity(Gravity.CENTER); editor.addView(error); editorErrors[i]=error;
-        String[] keys={"1","2","3","4","5","6","7","8","9","C","0","⌫"};
-        for(int r=0;r<4;r++) {
-            LinearLayout row=row();
-            for(int c=0;c<3;c++) {
-                final String key=keys[r*3+c]; Button b=btn(key); b.setTextSize(18);
-                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(36),1);
-                p.setMargins(dp(2),dp(2),dp(2),dp(2)); row.addView(b,p);
-                b.setOnClickListener(v->editKey(i,key));
-            }
-            editor.addView(row);
+        LinearLayout editor=new LinearLayout(this);editor.setOrientation(LinearLayout.VERTICAL);
+        editor.setVisibility(View.GONE);editors[i]=editor;section.addView(editor);
+    }
+    private LinearLayout timerSelector(int initial,java.util.function.IntConsumer accept,Runnable cancel){
+        LinearLayout editor=new LinearLayout(this);editor.setOrientation(LinearLayout.VERTICAL);
+        editor.setPadding(dp(3),dp(5),dp(3),dp(5));editor.setBackground(bg(0xFF293946,10));
+        final int[] minutes={PanelLogic.adjustMinutes(initial,0)};
+        final int[] options={15,30,45};
+        final Button[] choices=new Button[3];
+        LinearLayout presetsRow=row();
+        for(int j=0;j<options.length;j++){
+            final int m=options[j];
+            Button choice=smallButton(m+" min",()->{});choice.setTextSize(16);
+            LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(0,dp(44),1);q.setMargins(dp(2),dp(2),dp(2),dp(2));
+            presetsRow.addView(choice,q);choices[j]=choice;
         }
-        LinearLayout actions=row();
-        Button cancel=btn("Cancelar"); cancel.setTextSize(12);
-        Button save=btn("Aceptar"); save.setTextSize(12); save.setBackground(bg(0xFF2F614F,8));
-        actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(40),1));
-        actions.addView(save,new LinearLayout.LayoutParams(0,dp(40),1));
-        cancel.setOnClickListener(v->closeEditor());
-        save.setOnClickListener(v->{
-            if(editing!=i) return;
-            long ms=PanelLogic.parseDigits(editorDigits);
-            if(ms<=0) {editorErrors[i].setText(ms<0?"Minutos y segundos: 0–59":"Introduce un tiempo mayor a cero");return;}
-            presets[i]=remaining[i]=ms; timerRunning[i]=false; timerAlert[i]=false;timerSoundUntil[i]=0;
-            closeEditor(); persist(); refreshTimers(); syncAlarms(); handler.removeCallbacks(tick); handler.post(tick);
-        });
-        editor.addView(actions);
-        editor.setVisibility(View.GONE); editors[i]=editor; section.addView(editor);
+        editor.addView(presetsRow);
+        LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);
+        Button minus=btn("−");minus.setTextSize(26);minus.setContentDescription("Restar 5 minutos");
+        compactAction(line,minus,49,48);
+        TextView value=txt("",29,Color.WHITE,true);value.setGravity(Gravity.CENTER);value.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
+        value.setSingleLine(true);value.setAutoSizeTextTypeUniformWithConfiguration(17,29,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        line.addView(value,new LinearLayout.LayoutParams(0,dp(53),1));
+        Button plus=btn("+");plus.setTextSize(26);plus.setContentDescription("Sumar 5 minutos");
+        compactAction(line,plus,49,48);editor.addView(line);
+        Runnable paint=()->{
+            value.setText(PanelLogic.formatMiniDuration(minutes[0]*60L));value.setContentDescription(minutes[0]+" minutos");
+            for(int j=0;j<options.length;j++){
+                boolean selected=minutes[0]==options[j];choices[j].setSelected(selected);
+                choices[j].setBackground(bg(selected?0xFF786336:0xFF344450,8));
+                choices[j].setTextColor(selected?0xFFF3D28D:Color.WHITE);
+            }
+            minus.setEnabled(minutes[0]>1);plus.setEnabled(minutes[0]<PanelLogic.MAX_TIMER_MINUTES);
+        };
+        for(int j=0;j<options.length;j++){final int m=options[j];choices[j].setOnClickListener(v->{minutes[0]=m;paint.run();});}
+        minus.setOnClickListener(v->{minutes[0]=PanelLogic.adjustMinutes(minutes[0],-5);paint.run();});
+        plus.setOnClickListener(v->{minutes[0]=PanelLogic.adjustMinutes(minutes[0],5);paint.run();});
+        Button save=smallButton("Aceptar",()->accept.accept(minutes[0]));save.setTextSize(16);save.setBackground(bg(0xFF2F614F,8));
+        LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,dp(46));action.setMargins(dp(2),dp(5),dp(2),dp(2));editor.addView(save,action);
+        if(cancel!=null){Button back=smallButton("Cancelar",cancel);editor.addView(back,new LinearLayout.LayoutParams(-1,dp(34)));}
+        paint.run();return editor;
     }
     private void openEditor(int i) {
         refreshTimers();
         if(timerAlert[i]){toast("Finaliza el temporizador antes de cambiar el tiempo");return;}
         if(timerRunning[i]){toast("Pausa el temporizador antes de cambiar el tiempo");return;}
-        if(editing>=0) closeEditor();
+        if(editing>=0)closeEditor();
         finishTyping();if(!compact){utility=8;menuOpen=false;drawUtility();}
-        editing=i; long seconds=presets[i]/1000;
-        editorDigits=String.format(Locale.US,"%02d%02d%02d",seconds/3600,seconds/60%60,seconds%60);
-        replaceDigits=true; editorErrors[i].setText("");
-        editorValues[i].setText(PanelLogic.formatDigits(editorDigits));
-        editors[i].setVisibility(View.VISIBLE);
-        editors[i].post(()->editors[i].requestRectangleOnScreen(new Rect(0,0,editors[i].getWidth(),editors[i].getHeight()),false));
-    }
-    private void editKey(int i,String key) {
-        if(editing!=i) return;
-        if("C".equals(key)) {editorDigits="";replaceDigits=false;}
-        else if("⌫".equals(key)) {replaceDigits=false;if(!editorDigits.isEmpty())editorDigits=editorDigits.substring(0,editorDigits.length()-1);}
-        else {if(replaceDigits){editorDigits="";replaceDigits=false;}if(editorDigits.length()<6)editorDigits+=key;}
-        editorErrors[i].setText(""); editorValues[i].setText(PanelLogic.formatDigits(editorDigits));
+        editing=i;
+        int initial=presets[i]>0?PanelLogic.adjustMinutes((int)((presets[i]+59999)/60000),0):15;
+        LinearLayout editor=editors[i];editor.removeAllViews();
+        editor.addView(timerSelector(initial,minutes->{
+            if(editing!=i||timerRunning[i]||timerAlert[i])return;
+            closeEditor();startTimer(i,minutes);applyPanelMode();handler.removeCallbacks(tick);handler.post(tick);
+        },this::closeEditor));
+        editor.setVisibility(View.VISIBLE);
+        editor.post(()->editor.requestRectangleOnScreen(new Rect(0,0,editor.getWidth(),editor.getHeight()),false));
     }
     private void closeEditor() {
-        if(editing>=0) editors[editing].setVisibility(View.GONE);
+        if(editing>=0){editors[editing].setVisibility(View.GONE);editors[editing].removeAllViews();}
         editing=-1;
     }
     private void finishTimer(int id){

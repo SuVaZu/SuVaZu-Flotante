@@ -36,19 +36,32 @@ public final class PanelLogic {
     }
     // Only the selected instrument section is visible; this never changes its running state.
     public static boolean timeSectionVisible(boolean compact,boolean quickOpen,int quickIndex,boolean menuOpen,int utility,int index){
-        if(compact)return quickOpen&&quickIndex==index;
         if(menuOpen)return false;
+        if(compact&&quickOpen)return quickIndex==index;
         return utility==7&&index<2||utility==8&&index>=2;
     }
     public static int panelWidth(boolean compact,boolean quickOpen,boolean menuOpen,int utility,boolean hasNotices,boolean lamp,int chipWidth){
+        if(menuOpen)return 300;
         if(compact){
-            if(quickOpen)return 302;
+            if(utility==1||utility==5)return 350;
+            if(quickOpen||utility!=0)return 302;
             return Math.min(302,42+(lamp?43:0)+Math.max(0,chipWidth));
         }
-        if(menuOpen)return 300;
         if(utility==1||utility==5)return 350;
         if(utility!=0||hasNotices)return 302;
         return 196;
+    }
+    public static int firstFree(boolean selected1,boolean running1,boolean overdue1,boolean selected2,boolean running2,boolean overdue2){
+        if(!selected1&&!running1&&!overdue1)return 0;
+        if(!selected2&&!running2&&!overdue2)return 1;
+        return -1;
+    }
+    public static final int MAX_TIMER_MINUTES=5999;
+    public static int adjustMinutes(int value,int step){
+        return (int)Math.max(1,Math.min(MAX_TIMER_MINUTES,(long)value+step));
+    }
+    public static long minutesToMillis(int value){
+        return adjustMinutes(value,0)*60000L;
     }
     public static String formatDigits(String digits) {
         String s=String.format(Locale.US,"%06d",digits.isEmpty()?0:Integer.parseInt(digits));

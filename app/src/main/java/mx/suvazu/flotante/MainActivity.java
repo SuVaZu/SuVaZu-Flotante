@@ -94,11 +94,13 @@ public class MainActivity extends Activity {
         LinearLayout hero=new LinearLayout(this);hero.setOrientation(LinearLayout.VERTICAL);
         hero.setGravity(Gravity.CENTER);
         hero.setPadding(0,dp(24),0,dp(30));
-        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.logo);logo.setContentDescription("SuVaZu");
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.logo);logo.setContentDescription("FLAY");
         hero.addView(logo,new LinearLayout.LayoutParams(dp(84),dp(84)));
-        TextView name=text("SuVaZu Flotante",27,WHITE,true);name.setGravity(Gravity.CENTER);
+        TextView name=text("FLAY",27,WHITE,true);name.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams titleP=new LinearLayout.LayoutParams(-1,-2);titleP.topMargin=dp(18);
         hero.addView(name,titleP);
+        TextView slogan=text("Tu plataforma de trabajo",14,MUTED,false);slogan.setGravity(Gravity.CENTER);
+        hero.addView(slogan,new LinearLayout.LayoutParams(-1,-2));
         status=text("",14,MUTED,true);status.setGravity(Gravity.CENTER);status.setPadding(dp(14),dp(7),dp(14),dp(7));
         LinearLayout.LayoutParams statusP=new LinearLayout.LayoutParams(-2,-2);statusP.topMargin=dp(14);
         hero.addView(status,statusP);root.addView(hero,new LinearLayout.LayoutParams(-1,-2));
@@ -125,7 +127,7 @@ public class MainActivity extends Activity {
         replies.setOnClickListener(v->startActivity(new Intent(this,MySpaceActivity.class)));
         LinearLayout.LayoutParams replyP=new LinearLayout.LayoutParams(-1,-2);replyP.topMargin=dp(12);root.addView(replies,replyP);
         View spacer=new View(this);root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        TextView version=text("Versión 1.4",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
+        TextView version=text("Versión 1.5",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
         root.addView(version,new LinearLayout.LayoutParams(-1,-2));
     }
     private void renderPermissions(){

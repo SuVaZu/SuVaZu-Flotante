@@ -13,7 +13,7 @@
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
     </queries>
-    <application android:label="SuVaZu Flotante" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:supportsRtl="true" android:icon="@drawable/logo">
+    <application android:label="FLAY" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:supportsRtl="true" android:icon="@drawable/logo">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -23,7 +23,7 @@
         <activity android:name=".MySpaceActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ReplyLibraryActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize"/>
         <provider android:name=".LibraryFilesProvider" android:authorities="mx.suvazu.flotante.library" android:exported="false" android:grantUriPermissions="true"/>
-        <service android:name=".WhatsAppNotifications" android:label="SuVaZu Flotante — avisos WA/WB"
+        <service android:name=".WhatsAppNotifications" android:label="FLAY — avisos WA/WB"
             android:exported="false" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

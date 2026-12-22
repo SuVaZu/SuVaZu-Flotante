@@ -1,11 +1,11 @@
-# SuVaZu Flotante · Versión 1.4
+# FLAY · Tu plataforma de trabajo · Versión 1.5
 
 Aplicación Android nativa sin conexión a Internet.
 
 ## Controles
 - Hora (HH:mm) y batería arriba; un botón ☷ para abrir menú, mantener pulsado y arrastrar para mover, o tocar dos veces para minimizar/restaurar.
-- Dos cronómetros independientes, con iniciar/pausar y reiniciar.
-- Dos temporizadores. Toca el tiempo o el engrane para abrir el teclado numérico. Introduce horas, minutos y segundos de derecha a izquierda (ejemplo: 1500 = 00:15:00). Aceptar guarda el tiempo como ajuste para próximas veces. ▶/Ⅱ inicia/pausa; ↺ vuelve al tiempo guardado.
+- Dos cronómetros independientes: toca Cronómetro para iniciar el primero disponible; pausa, reinicia o finaliza desde sus controles.
+- Dos temporizadores: selecciona 15, 30 o 45 minutos; ajusta con −/+ (5 minutos) y pulsa Aceptar para iniciar. ▶/Ⅱ inicia/pausa; ↺ vuelve al tiempo guardado.
 - Los temporizadores siguen corriendo aunque se oculten mientras el servicio esté activo. Al cerrar expresamente la aplicación se pausan; el tiempo configurado y el restante se conservan.
 - Batería: avisos al bajar a 30%, 20%, 10% y 5%; si se salta un nivel se anuncia el más crítico. Cada nivel se rearma al cargar por encima. Un aviso de batería más crítico reemplaza el anterior.
 - Las alarmas de batería siguen sonando hasta silenciarlas. Cada temporizador solicita sonido y vibración una vez durante cinco segundos; si coinciden, comparten el sonido durante la ventana combinada. El tiempo excedido sigue contando y parpadeando hasta finalizar ese temporizador. Silenciar sonido no finaliza temporizadores.
@@ -17,7 +17,7 @@ El acceso a notificaciones permite al sistema entregar las notificaciones de otr
 Mientras haya una cuenta regresiva o una alarma sonora, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada. El retraso se calcula con el reloj monotónico sin mantener la CPU despierta por sí solo.
 
 ## APK
-En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v1.4-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v1.4.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
+En GitHub Actions ejecuta **Crear APK FLAY** o espera la compilación al publicar en main. Descarga **FLAY-v1.5-APK** desde Artifacts, extrae el ZIP e instala FLAY-v1.5.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
 APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
 
@@ -86,3 +86,10 @@ APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones
 - Notas: mayor espacio de texto, navegación y creación en controles pequeños, copiar y papelera mediante iconos, borrado confirmado.
 - Accesos activos: el botón dorado de la lámpara permanece junto al menú mientras el flash esté encendido. Un toque solicita apagarlo, y desaparece cuando el flash se apaga.
 - Los instrumentos se muestran antes de notas y chats; los que están en pausa se identifican con Ⅱ. Los accesos se desplazan horizontalmente si no caben. El aviso rojo de batería se puede silenciar con un toque independiente de los temporizadores.
+
+
+## Novedades 1.5
+- Nueva identidad FLAY – Tu plataforma de trabajo. El identificador Android permanece igual para permitir actualización sin pérdida de datos cuando Android acepta la misma firma.
+- Icono de escritorio F dorada, ventanas superpuestas como botón multifunción normal y cuatro cuadros como acceso multifunción mini; un toque en mini abre solo las herramientas, sin hora ni batería. Los accesos activos siguen visibles. Doble toque restaura/cambia de modo y mantener pulsado permite arrastrar.
+- Cronómetro: un toque arranca el primer espacio libre. Temporizador: abre un selector compacto de 15/30/45 minutos, ajuste −/+ de cinco minutos y Aceptar inicia el primer espacio libre. No reemplaza tiempos activos, pausados ni vencidos; si ambos están ocupados, muestra sus controles. En mini, el inicio vuelve a los accesos activos; en normal muestra los controles. Los títulos se pueden editar después de iniciar.
+- El editor de duración usa el mismo selector, sin teclado. Duración mínima 1 minuto; máxima 99 h 59 min. Modificar tiempo de un temporizador pausado e iniciar con Aceptar reinicia ese ciclo. El retraso, la alarma de cinco segundos y la señal visual se conservan.

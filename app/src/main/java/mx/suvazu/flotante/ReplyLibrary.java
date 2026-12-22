@@ -165,7 +165,7 @@ final class ReplyLibrary {
                 for(Attachment f:files){if(!file(context,f.id).isFile())return false;uris.add(f.uri());if(!f.mime.equals(mime))mime= mime.startsWith("image/")&&f.mime.startsWith("image/")?"image/*":"*/*";}
                 i.setType(mime);if(!text.trim().isEmpty())i.putExtra(Intent.EXTRA_TEXT,text);
                 if(uris.size()==1)i.putExtra(Intent.EXTRA_STREAM,uris.get(0));else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris);
-                ClipData clip=ClipData.newUri(context.getContentResolver(),"SuVaZu",uris.get(0));for(int n=1;n<uris.size();n++)clip.addItem(new ClipData.Item(uris.get(n)));
+                ClipData clip=ClipData.newUri(context.getContentResolver(),"FLAY",uris.get(0));for(int n=1;n<uris.size();n++)clip.addItem(new ClipData.Item(uris.get(n)));
                 i.setClipData(clip);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             }
             Intent chooser=Intent.createChooser(i,"Compartir respuesta");chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

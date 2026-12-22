@@ -73,7 +73,7 @@ public final class ReplyLibraryActivity extends Activity {
         if(!filter.isEmpty()&&!filter.equals("*")){
             String canonical=CategoryLogic.find(library.categories(),filter);filter=canonical==null?"":canonical;
         }
-        screen("Respuestas rápidas","Biblioteca SuVaZu",this::finish);
+        screen("Respuestas rápidas","Biblioteca FLAY",this::finish);
         wide(root,"＋  Nueva respuesta",GOLD,0xFF17232C,()->{draft=new ReplyLibrary.Entry();if(!filter.isEmpty()&&!filter.equals("*"))draft.category=filter;editor();});
         wide(root,"⚙  Administrar categorías",CARD,GOLD,this::manageCategories);
         space(root,13);
@@ -267,7 +267,7 @@ public final class ReplyLibraryActivity extends Activity {
         label("VISTA PREVIA");EditText preview=field(e.body,"Sin texto",true);root.addView(preview);
         if(!inputs.isEmpty())wide(root,"Completar mensaje",CARD,GOLD,()->{try{Map<String,String> vals=new HashMap<>();for(Map.Entry<String,EditText> item:inputs.entrySet())vals.put(item.getKey(),item.getValue().getText().toString());preview.setText(ReplyLogic.render(e.body,vals));}catch(IllegalArgumentException ex){toast(ex.getMessage());}});
         if(!e.files.isEmpty()){label("ARCHIVOS");addThumbnails(root,e.files,3);for(ReplyLibrary.Attachment f:e.files){TextView t=text("▧  "+f.name,14,GREEN,false);t.setPadding(0,dp(5),0,dp(5));root.addView(t);}}
-        wide(root,"Copiar texto",CARD,WHITE,()->{String s=preview.getText().toString();if(valid(s,false)){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("SuVaZu",s));toast("Texto copiado");}});
+        wide(root,"Copiar texto",CARD,WHITE,()->{String s=preview.getText().toString();if(valid(s,false)){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("FLAY",s));toast("Texto copiado");}});
         wide(root,e.files.isEmpty()?"Compartir mensaje":"Compartir archivos y texto",TEAL,GREEN,()->{String s=preview.getText().toString();if(valid(s,!e.files.isEmpty())&&!ReplyLibrary.share(this,s,e.files))toast("No se pudo compartir");});
     }
     private boolean valid(String s,boolean attachment){if(!ReplyLogic.fields(s).isEmpty()){toast("Completa los campos antes de usar la respuesta");return false;}if(!attachment&&s.trim().isEmpty()){toast("No hay texto");return false;}return true;}

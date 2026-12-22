@@ -114,7 +114,7 @@ public final class MySpaceActivity extends Activity {
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     private void copy(String value){
         if(value.isEmpty())return;
-        ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("SuVaZu",value));toast("Copiado");
+        ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("FLAY",value));toast("Copiado");
     }
     private void showHome(){
         screen("Mi espacio","");
@@ -209,7 +209,7 @@ public final class MySpaceActivity extends Activity {
         if(stable)form.addView(text("Opcional: agrega el número para abrir el chat sin avisos.",13,MUTED,false));
         ScrollView scroll=new ScrollView(this);scroll.addView(form);
         AlertDialog.Builder builder=new AlertDialog.Builder(this,AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle(pin==null?"Nuevo favorito":"Editar favorito").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null);
-        if(pin!=null)builder.setNeutralButton("Eliminar",(d,w)->confirm("Quitar favorito","También se borrará su historial de SuVaZu. WhatsApp no se modifica.",()->{data.archive.removeFavorite(pin.id);data.pins.remove(pin);render();}));
+        if(pin!=null)builder.setNeutralButton("Eliminar",(d,w)->confirm("Quitar favorito","También se borrará su historial de FLAY. WhatsApp no se modifica.",()->{data.archive.removeFavorite(pin.id);data.pins.remove(pin);render();}));
         AlertDialog dialog=builder.create();dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String alias=name.getText().toString().trim(),raw=phone.getText().toString().trim(),num=ReplyLogic.phone(raw);
             if(alias.isEmpty()){name.setError("Escribe un nombre");return;}
@@ -234,7 +234,7 @@ public final class MySpaceActivity extends Activity {
         PinStore.Pin pin=data.pins.get(selectedPin);if(pin==null){go(FAVORITES);return;}
         screen(pin.alias,"Historial local · "+pin.app());
         if(!WhatsAppNotifications.unlocked(this)){empty("Desbloquea el dispositivo para consultar el historial.");return;}
-        wide(root,"Borrar historial",RED,0xFFFFC6C6,()->confirm("Borrar historial local","Solo se borrarán los mensajes de SuVaZu, no los de WhatsApp.",()->{
+        wide(root,"Borrar historial",RED,0xFFFFC6C6,()->confirm("Borrar historial local","Solo se borrarán los mensajes de FLAY, no los de WhatsApp.",()->{
             WhatsAppNotifications.Conversation live=data.pins.live(this,pin);data.archive.clear(pin.id,live==null?Collections.emptyList():live.messages);render();
         }));
         List<ChatMessage> messages=data.archive.visible(pin.id,Collections.emptyList());

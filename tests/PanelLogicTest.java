@@ -3,6 +3,19 @@ package mx.suvazu.flotante;
 public class PanelLogicTest {
     static void expect(boolean valid,String message) { if(!valid) throw new AssertionError(message); }
     public static void main(String[] args) {
+        expect(PanelLogic.firstFree(false,false,false,false,false,false)==0,"first quick slot");
+        expect(PanelLogic.firstFree(true,false,false,false,false,false)==1,"paused first slot protected");
+        expect(PanelLogic.firstFree(false,true,false,false,false,true)==-1,"running and overdue protected");
+        expect(PanelLogic.firstFree(true,false,false,true,false,false)==-1,"both paused protected");
+        expect(PanelLogic.adjustMinutes(30,-5)==25&&PanelLogic.adjustMinutes(45,-5)==40,"five minute adjustment");
+        expect(PanelLogic.adjustMinutes(5,-5)==1&&PanelLogic.adjustMinutes(1,-5)==1,"positive timer minimum");
+        expect(PanelLogic.adjustMinutes(5999,5)==5999,"duration limit");
+        expect(PanelLogic.minutesToMillis(15)==900000L,"15 minute timer");
+        expect(PanelLogic.panelWidth(true,false,true,0,false,false,0)==300,"mini menu expands without clock");
+        expect(PanelLogic.panelWidth(true,false,false,1,false,false,0)==350,"mini calculator opens at full width");
+        expect(!PanelLogic.timeSectionVisible(true,true,0,true,0,0),"menu never overlaps active instrument");
+        expect(PanelLogic.timeSectionVisible(true,false,-1,false,8,2),"mini tool controls without clock");
+        expect(!PanelLogic.timeSectionVisible(true,false,-1,false,9,2),"new timer selector hides old timer cards");
         expect(PanelLogic.parseDigits("1500")==900000,"15 minutes");
         expect(PanelLogic.parseDigits("5")==5000,"5 seconds");
         expect(PanelLogic.parseDigits("123456")==45296000L,"12:34:56");
@@ -45,7 +58,7 @@ public class PanelLogicTest {
         expect(!PanelLogic.timeSectionVisible(false,false,-1,false,7,2),"other tool hidden");
         expect(PanelLogic.timeSectionVisible(false,false,-1,false,8,2)&&PanelLogic.timeSectionVisible(false,false,-1,false,8,3),"timers open directly together");
         expect(!PanelLogic.timeSectionVisible(false,false,-1,true,8,2),"menu hides instrument controls, not state");
-        expect(!PanelLogic.timeSectionVisible(true,false,0,false,7,0),"mini without detail hides controls");
+        expect(!PanelLogic.timeSectionVisible(true,false,0,false,0,0),"mini without detail hides controls");
         expect(PanelLogic.timeSectionVisible(true,true,2,false,7,2)&&!PanelLogic.timeSectionVisible(true,true,2,false,7,3),"mini opens only selected instrument");
         int mask=0;
         expect(PanelLogic.crossedBattery(mask,31)==0,"above levels");
