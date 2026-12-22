@@ -10,6 +10,30 @@ public final class PanelLogic {
         seconds=Math.max(0,seconds);
         return String.format(Locale.US,"%02d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
     }
+    public static String formatMiniDuration(long seconds){
+        seconds=Math.max(0,seconds);
+        return seconds>=3600?formatDuration(seconds):String.format(Locale.US,"%02d:%02d",seconds/60,seconds%60);
+    }
+    public static long signedRemaining(long deadline,long now){return deadline-now;}
+    public static boolean timerExpired(boolean running,boolean alreadyAlerted,long remaining){
+        return running&&!alreadyAlerted&&remaining<=0;
+    }
+    public static long soundEnd(long now){return now+5000;}
+    public static boolean soundActive(long until,long now){return until>now;}
+    public static String timerDisplay(long remaining,boolean overdue,boolean mini){
+        // Countdown rounds up, elapsed delay rounds down. At the boundary +00:00 is already overdue.
+        long seconds=overdue?Math.max(0,-remaining)/1000:Math.max(0,remaining+999)/1000;
+        return (overdue?"+":"")+(mini?formatMiniDuration(seconds):formatDuration(seconds));
+    }
+    public static String shortTitle(String value,String fallback){
+        String s=value==null?"":value.trim();
+        if(s.isEmpty())return fallback;
+        int count=s.codePointCount(0,s.length());
+        return count>12?s.substring(0,s.offsetByCodePoints(0,12))+"…":s;
+    }
+    public static boolean isDoubleTap(long previousUp,long now,long timeout,double distance,int slop){
+        return previousUp>=0&&now>=previousUp&&now-previousUp<=timeout&&distance<=slop;
+    }
     public static String formatDigits(String digits) {
         String s=String.format(Locale.US,"%06d",digits.isEmpty()?0:Integer.parseInt(digits));
         return s.substring(0,2)+":"+s.substring(2,4)+":"+s.substring(4,6);

@@ -1,28 +1,28 @@
-# SuVaZu Flotante · Versión 1.2
+# SuVaZu Flotante · Versión 1.3
 
 Aplicación Android nativa sin conexión a Internet.
 
 ## Controles
-- Hora (HH:mm) y batería arriba; asidero para mover y menú para mostrar u ocultar herramientas.
+- Hora (HH:mm) y batería arriba; un botón ☷ para abrir menú, mantener pulsado y arrastrar para mover, o tocar dos veces para minimizar/restaurar.
 - Dos cronómetros independientes, con iniciar/pausar y reiniciar.
 - Dos temporizadores. Toca el tiempo o el engrane para abrir el teclado numérico. Introduce horas, minutos y segundos de derecha a izquierda (ejemplo: 1500 = 00:15:00). Aceptar guarda el tiempo como ajuste para próximas veces. ▶/Ⅱ inicia/pausa; ↺ vuelve al tiempo guardado.
 - Los temporizadores siguen corriendo aunque se oculten mientras el servicio esté activo. Al cerrar expresamente la aplicación se pausan; el tiempo configurado y el restante se conservan.
 - Batería: avisos al bajar a 30%, 20%, 10% y 5%; si se salta un nivel se anuncia el más crítico. Cada nivel se rearma al cargar por encima. Un aviso de batería más crítico reemplaza el anterior.
-- Las alarmas de temporizador y batería usan sonido y vibración repetidos hasta pulsar Detener alarma, desde el panel o la notificación permanente. Si hay varias alarmas simultáneas, el botón reconoce todas las alertas que se muestran.
+- Las alarmas de batería siguen sonando hasta silenciarlas. Cada temporizador solicita sonido y vibración una vez durante cinco segundos; si coinciden, comparten el sonido durante la ventana combinada. El tiempo excedido sigue contando y parpadeando hasta finalizar ese temporizador. Silenciar sonido no finaliza temporizadores.
 - El teléfono puede limitar sonido/vibración por ajustes del sistema o detener el servicio; no se garantiza supervisión con la app cerrada.
 - Botón Cerrar aplicación en el menú flotante: cierra el panel y su notificación, silencia alarmas y pausa los temporizadores.
 - WA y WB: entra en Permisos → Avisos de WhatsApp y WB y concede el acceso a notificaciones. Los iconos distinguen avisos activos, no necesariamente mensajes sin leer. Activa opcionalmente Ver mensajes y responder para ver las vistas previas de las notificaciones. La aplicación no accede al historial de WhatsApp.
 
 El acceso a notificaciones permite al sistema entregar las notificaciones de otras apps al servicio: el código ignora los paquetes distintos de WhatsApp y WhatsApp Business. No hay permiso de Internet.
-Mientras haya un temporizador activo o una alarma, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada; se libera al pausar o detener.
+Mientras haya una cuenta regresiva o una alarma sonora, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada. El retraso se calcula con el reloj monotónico sin mantener la CPU despierta por sí solo.
 
 ## APK
-En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v1.2-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v1.2.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
+En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v1.3-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v1.3.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
 APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
 
 ## Herramientas
-- Doble toque en los seis puntos: queda únicamente el asidero, que se puede mover o volver a expandir. En modo oculto parpadea en verde ante avisos WA/WB y en rojo ante alarma. Los temporizadores siguen funcionando.
+- Doble toque en ☷: queda el botón más los accesos de las herramientas activas; mantener pulsado y arrastrar mueve el panel. En modo oculto parpadea en verde ante avisos WA/WB y en rojo ante alarma. Los temporizadores siguen funcionando.
 - Menú de seis herramientas con submenús para los dos cronómetros y dos contadores/temporizadores. Lámpara: necesita el permiso de cámara, usa solo el flash, se apaga al cerrar el panel si fue encendida por él. Puede estar indisponible si otra aplicación usa la cámara.
 - Calculadora ampliada (350 dp, limitada al ancho disponible), resultado verde grande, teclas de 56 dp. Copia el resultado o agrega un importe a una nota de texto. Al cerrarla, se restaura el ancho normal.
 - Ajustes: permiso y conexión WA/WB, recuentos, reconexión manual y automática, prueba visual de ocho segundos (simulada) y selección de los cuatro niveles de batería.
@@ -35,7 +35,7 @@ APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones
 - En modo mini aparece un icono por nota activa. Un toque abre la nota; − la minimiza, ✕ la finaliza (retira su icono, sin borrar el texto). Desliza horizontalmente si no caben todos los iconos.
 
 ## Accesos independientes y mensajes
-- Modo mini: cada cronómetro y temporizador seleccionado, en marcha o con alarma tiene su propio icono. Toca para controlar solo ese instrumento. El temporizador vencido parpadea; permite detener su alarma sin afectar las demás.
+- Modo mini: cada cronómetro y temporizador seleccionado, en marcha o con alarma tiene su propio icono. Toca para controlar solo ese instrumento. El temporizador vencido indica el retraso y parpadea hasta pulsar Finalizar, sin afectar los demás.
 - Permisos o Ajustes → Ver mensajes y responder (desactivado inicialmente). Las notificaciones de WA y WB se separan por identificador de conversación si Android lo proporciona, o por aviso individual; si solo hay un resumen, se muestra un acceso agrupado.
 - Toca un icono para consultar la vista previa, copiarla explícitamente a una nota nueva, abrir la conversación o responder si la notificación ofrece una acción de respuesta directa compatible.
 - Biblioteca de respuestas personalizables: selecciona una plantilla para rellenar el borrador; solo Enviar ejecuta la acción. Si el aviso cambia de destinatario o deja de estar disponible se bloquea el envío; WhatsApp gestiona el envío efectivo.
@@ -73,3 +73,9 @@ APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones
 - Se puede administrar estos contenidos sin iniciar el panel. Se reutilizan los datos locales existentes; no hay bibliotecas duplicadas. Los anclajes y notas activas se reflejan en el modo mini.
 - Las notas se editan directamente con guardado automático; favoritos permiten abrir chat con número, anclar/desanclar, editar y consultar o borrar historial local. El historial de calculadora permite copiar resultados, eliminar operaciones o borrar todo con confirmación.
 - Mientras se administra Mi espacio o la biblioteca a pantalla completa, se oculta la vista flotante para dejar espacio al teclado y a los controles; al salir se restaura. Los cronómetros, temporizadores, avisos y alarmas siguen funcionando mientras el servicio está activo.
+
+## Novedades 1.3
+- Un botón multifunción: toque simple (tras la espera del doble toque de Android) abre/cierra el menú, mantener pulsado hasta vibrar y arrastrar mueve, doble toque minimiza/restaura. En mini el toque simple restaura y abre el menú.
+- Los dos cronómetros y dos temporizadores muestran sus tiempos en vivo en modo mini; azul para cronómetro, dorado para regresiva y rojo intermitente para retraso. MM:SS hasta una hora, HH:MM:SS a partir de una hora. Toca el tiempo para abrir controles.
+- Título opcional editable sobre cada instrumento, guardado localmente.
+- El vencimiento no detiene el temporizador. El retraso aumenta con prefijo +. Cada alarma sonora dura cinco segundos una sola vez por ciclo; Finalizar detiene y retira ese temporizador, conservando título y duración configurada para reutilizarlo. Cerrar la app explícitamente pausa los tiempos, incluso el retraso; al reabrirlo el estado vencido permanece visible hasta finalizar.
