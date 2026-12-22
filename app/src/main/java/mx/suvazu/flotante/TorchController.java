@@ -34,11 +34,13 @@ final class TorchController {
     }
     boolean isOn(){return on;}
     boolean hasFlash(){return id!=null;}
-    void toggle() throws Exception {
+    void toggle() throws Exception {setOn(!on);}
+    void turnOff() throws Exception {setOn(false);}
+    private void setOn(boolean next) throws Exception {
         if(id==null) throw new IllegalStateException("Este dispositivo no dispone de flash");
         if(!available) throw new IllegalStateException("La lámpara está ocupada");
-        boolean next=!on;
-        manager.setTorchMode(id,next); on=next; owned=next; changed.run();
+        if(on==next)return;
+        manager.setTorchMode(id,next);on=next;owned=next;changed.run();
     }
     void close() {
         if(manager==null || id==null) return;

@@ -1,4 +1,4 @@
-# SuVaZu Flotante · Versión 1.3
+# SuVaZu Flotante · Versión 1.4
 
 Aplicación Android nativa sin conexión a Internet.
 
@@ -17,13 +17,13 @@ El acceso a notificaciones permite al sistema entregar las notificaciones de otr
 Mientras haya una cuenta regresiva o una alarma sonora, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada. El retraso se calcula con el reloj monotónico sin mantener la CPU despierta por sí solo.
 
 ## APK
-En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v1.3-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v1.3.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
+En GitHub Actions ejecuta **Crear APK SuVaZu Flotante** o espera la compilación al publicar en main. Descarga **SuVaZu-Flotante-v1.4-APK** desde Artifacts, extrae el ZIP e instala SuVaZu-Flotante-v1.4.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
 APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
 
 ## Herramientas
 - Doble toque en ☷: queda el botón más los accesos de las herramientas activas; mantener pulsado y arrastrar mueve el panel. En modo oculto parpadea en verde ante avisos WA/WB y en rojo ante alarma. Los temporizadores siguen funcionando.
-- Menú de seis herramientas con submenús para los dos cronómetros y dos contadores/temporizadores. Lámpara: necesita el permiso de cámara, usa solo el flash, se apaga al cerrar el panel si fue encendida por él. Puede estar indisponible si otra aplicación usa la cámara.
+- Menú de seis herramientas con apartados directos para los dos cronómetros y los dos temporizadores. Lámpara: necesita el permiso de cámara, usa solo el flash, se apaga al cerrar el panel si fue encendida por él. Puede estar indisponible si otra aplicación usa la cámara.
 - Calculadora ampliada (350 dp, limitada al ancho disponible), resultado verde grande, teclas de 56 dp. Copia el resultado o agrega un importe a una nota de texto. Al cerrarla, se restaura el ancho normal.
 - Ajustes: permiso y conexión WA/WB, recuentos, reconexión manual y automática, prueba visual de ocho segundos (simulada) y selección de los cuatro niveles de batería.
 - El indicador usa las notificaciones activas de ambos paquetes y agrupa resúmenes. Solo consulta contenido con autorización explícita. Puede incluir otros avisos aparte de los mensajes. Si no aparece, comprobar estado de conexión y recuentos en Ajustes. No está garantizado que MIUI mantenga el servicio conectado.
@@ -79,3 +79,10 @@ APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones
 - Los dos cronómetros y dos temporizadores muestran sus tiempos en vivo en modo mini; azul para cronómetro, dorado para regresiva y rojo intermitente para retraso. MM:SS hasta una hora, HH:MM:SS a partir de una hora. Toca el tiempo para abrir controles.
 - Título opcional editable sobre cada instrumento, guardado localmente.
 - El vencimiento no detiene el temporizador. El retraso aumenta con prefijo +. Cada alarma sonora dura cinco segundos una sola vez por ciclo; Finalizar detiene y retira ese temporizador, conservando título y duración configurada para reutilizarlo. Cerrar la app explícitamente pausa los tiempos, incluso el retraso; al reabrirlo el estado vencido permanece visible hasta finalizar.
+
+## Novedades 1.4
+- Panel normal compacto cuando solo se muestra hora, batería y menú; se adapta al ancho necesario de las herramientas. Menú y apartados no se superponen.
+- Cronómetros y temporizadores abren directamente su apartado con dos instrumentos independientes; cerrar el apartado no detiene nada. Iniciar crea su acceso activo; pausarlo mantiene ese acceso, Finalizar lo retira y prepara el instrumento para otro uso.
+- Notas: mayor espacio de texto, navegación y creación en controles pequeños, copiar y papelera mediante iconos, borrado confirmado.
+- Accesos activos: el botón dorado de la lámpara permanece junto al menú mientras el flash esté encendido. Un toque solicita apagarlo, y desaparece cuando el flash se apaga.
+- Los instrumentos se muestran antes de notas y chats; los que están en pausa se identifican con Ⅱ. Los accesos se desplazan horizontalmente si no caben. El aviso rojo de batería se puede silenciar con un toque independiente de los temporizadores.

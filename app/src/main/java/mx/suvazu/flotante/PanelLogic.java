@@ -34,6 +34,22 @@ public final class PanelLogic {
     public static boolean isDoubleTap(long previousUp,long now,long timeout,double distance,int slop){
         return previousUp>=0&&now>=previousUp&&now-previousUp<=timeout&&distance<=slop;
     }
+    // Only the selected instrument section is visible; this never changes its running state.
+    public static boolean timeSectionVisible(boolean compact,boolean quickOpen,int quickIndex,boolean menuOpen,int utility,int index){
+        if(compact)return quickOpen&&quickIndex==index;
+        if(menuOpen)return false;
+        return utility==7&&index<2||utility==8&&index>=2;
+    }
+    public static int panelWidth(boolean compact,boolean quickOpen,boolean menuOpen,int utility,boolean hasNotices,boolean lamp,int chipWidth){
+        if(compact){
+            if(quickOpen)return 302;
+            return Math.min(302,42+(lamp?43:0)+Math.max(0,chipWidth));
+        }
+        if(menuOpen)return 300;
+        if(utility==1||utility==5)return 350;
+        if(utility!=0||hasNotices)return 302;
+        return 196;
+    }
     public static String formatDigits(String digits) {
         String s=String.format(Locale.US,"%06d",digits.isEmpty()?0:Integer.parseInt(digits));
         return s.substring(0,2)+":"+s.substring(2,4)+":"+s.substring(4,6);
