@@ -3,6 +3,16 @@ package mx.suvazu.flotante;
 public class PanelLogicTest {
     static void expect(boolean valid,String message) { if(!valid) throw new AssertionError(message); }
     public static void main(String[] args) {
+        expect(PanelLogic.nextDisplaySize(0)==1&&PanelLogic.nextDisplaySize(1)==2&&PanelLogic.nextDisplaySize(2)==0,"three sizes cycle");
+        expect(PanelLogic.clampDisplaySize(-3)==0&&PanelLogic.clampDisplaySize(8)==2,"size preference bounded");
+        expect(PanelLogic.scaled(100,0)==85&&PanelLogic.scaled(100,1)==100&&PanelLogic.scaled(100,2)==145,"all controls scale proportionally");
+        expect(PanelLogic.panelWidth(false,false,false,0,false,false,192,1)==206,"normal active row under clock");
+        expect(PanelLogic.panelWidth(false,false,false,0,false,false,600,1)==302,"normal active row scrolls");
+        expect(PanelLogic.panelWidth(false,false,false,0,false,false,0,2)>196,"large clock width");
+        expect(PanelLogic.panelWidth(true,false,false,0,false,false,0,2)>42,"large mini button");
+        expect(PanelLogic.panelWidth(false,false,true,0,false,false,0,2)==300,"tools keep their width");
+        expect(PanelLogic.timeSectionVisible(false,true,0,false,0,0)&&!PanelLogic.timeSectionVisible(false,true,0,false,0,1),"one selected chrono in clock view");
+        expect(PanelLogic.timeSectionVisible(false,true,3,false,0,3)&&!PanelLogic.timeSectionVisible(false,true,3,false,0,2),"one selected timer in clock view");
         expect(PanelLogic.firstFree(false,false,false,false,false,false)==0,"first quick slot");
         expect(PanelLogic.firstFree(true,false,false,false,false,false)==1,"paused first slot protected");
         expect(PanelLogic.firstFree(false,true,false,false,false,true)==-1,"running and overdue protected");

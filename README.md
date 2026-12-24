@@ -1,4 +1,4 @@
-# FLAY · Tu plataforma de trabajo · Versión 1.5
+# FLAY · Tu plataforma de trabajo · Versión 1.6
 
 Aplicación Android nativa sin conexión a Internet.
 
@@ -17,7 +17,7 @@ El acceso a notificaciones permite al sistema entregar las notificaciones de otr
 Mientras haya una cuenta regresiva o una alarma sonora, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada. El retraso se calcula con el reloj monotónico sin mantener la CPU despierta por sí solo.
 
 ## APK
-En GitHub Actions ejecuta **Crear APK FLAY** o espera la compilación al publicar en main. Descarga **FLAY-v1.5-APK** desde Artifacts, extrae el ZIP e instala FLAY-v1.5.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
+En GitHub Actions ejecuta **Crear APK FLAY** o espera la compilación al publicar en main. Descarga **FLAY-v1.6-APK** desde Artifacts, extrae el ZIP e instala FLAY-v1.6.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
 APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
 
@@ -93,3 +93,11 @@ APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones
 - Icono de escritorio F dorada, ventanas superpuestas como botón multifunción normal y cuatro cuadros como acceso multifunción mini; un toque en mini abre solo las herramientas, sin hora ni batería. Los accesos activos siguen visibles. Doble toque restaura/cambia de modo y mantener pulsado permite arrastrar.
 - Cronómetro: un toque arranca el primer espacio libre. Temporizador: abre un selector compacto de 15/30/45 minutos, ajuste −/+ de cinco minutos y Aceptar inicia el primer espacio libre. No reemplaza tiempos activos, pausados ni vencidos; si ambos están ocupados, muestra sus controles. En mini, el inicio vuelve a los accesos activos; en normal muestra los controles. Los títulos se pueden editar después de iniciar.
 - El editor de duración usa el mismo selector, sin teclado. Duración mínima 1 minuto; máxima 99 h 59 min. Modificar tiempo de un temporizador pausado e iniciar con Aceptar reinicia ese ciclo. El retraso, la alarma de cinco segundos y la señal visual se conservan.
+
+
+## Novedades 1.6
+- Doble toque en la hora alterna Compacto, Normal y Ampliado; Ajustes → Tamaño del panel permite elegirlos también desde modo mini. Se guarda el tamaño y se aplica a hora, batería, botón e instrumentos activos. Los apartados de herramientas mantienen sus dimensiones y el panel respeta el ancho disponible.
+- En modo normal los accesos activos aparecen en una sola fila bajo la hora y batería. En mini se mantienen junto al botón. La fila se oculta si no hay acciones. WA/WB, notas, favoritos, lámpara e instrumentos conservan sus accesos, sin duplicar la fila de avisos. La prueba simulada sigue disponible.
+- Iniciar cronómetro o aceptar la duración de un nuevo temporizador cierra el menú sin cambiar el modo. Los tiempos aparecen inmediatamente en la fila activa.
+- Tocar un cronómetro activo muestra el tiempo y título editable, con Finalizar como única acción. Tocar otra vez su acceso lo oculta sin detenerlo. Mantener pulsado un acceso de tiempo permite acceder a los controles completos (pausa, reinicio y demás opciones), sin iniciar otro instrumento.
+- Los datos y el identificador de la app se conservan; la firma debug puede cambiar entre compilaciones.

@@ -37,19 +37,27 @@ public final class PanelLogic {
     // Only the selected instrument section is visible; this never changes its running state.
     public static boolean timeSectionVisible(boolean compact,boolean quickOpen,int quickIndex,boolean menuOpen,int utility,int index){
         if(menuOpen)return false;
-        if(compact&&quickOpen)return quickIndex==index;
+        if(quickOpen)return quickIndex==index;
         return utility==7&&index<2||utility==8&&index>=2;
     }
+    public static int clampDisplaySize(int value){return Math.max(0,Math.min(2,value));}
+    public static int nextDisplaySize(int value){return (clampDisplaySize(value)+1)%3;}
+    public static String displaySizeLabel(int value){return new String[]{"Compacto","Normal","Ampliado"}[clampDisplaySize(value)];}
+    public static int scaled(int value,int size){
+        int[] percent={85,100,145};
+        return (int)Math.round(value*percent[clampDisplaySize(size)]/100.0);
+    }
+    // Render the active strip in both modes. Tool bodies retain their normal widths.
     public static int panelWidth(boolean compact,boolean quickOpen,boolean menuOpen,int utility,boolean hasNotices,boolean lamp,int chipWidth){
-        if(menuOpen)return 300;
-        if(compact){
-            if(utility==1||utility==5)return 350;
-            if(quickOpen||utility!=0)return 302;
-            return Math.min(302,42+(lamp?43:0)+Math.max(0,chipWidth));
-        }
-        if(utility==1||utility==5)return 350;
-        if(utility!=0||hasNotices)return 302;
-        return 196;
+        return panelWidth(compact,quickOpen,menuOpen,utility,hasNotices,lamp,chipWidth,1);
+    }
+    public static int panelWidth(boolean compact,boolean quickOpen,boolean menuOpen,int utility,boolean hasNotices,boolean lamp,int chipWidth,int size){
+        int head=compact?scaled(38,size)+4:14+scaled(86,size)+scaled(54,size)+scaled(42,size);
+        int bodyWidth=menuOpen?300:utility==1||utility==5?350:quickOpen||utility!=0||hasNotices&&!compact?302:0;
+        if(bodyWidth>0)return Math.max(head,bodyWidth);
+        int actions=(lamp?scaled(43,size):0)+Math.max(0,chipWidth);
+        int limit=Math.max(302,scaled(302,size));
+        return compact?Math.min(limit,head+actions):Math.min(limit,Math.max(head,actions+14));
     }
     public static int firstFree(boolean selected1,boolean running1,boolean overdue1,boolean selected2,boolean running2,boolean overdue2){
         if(!selected1&&!running1&&!overdue1)return 0;

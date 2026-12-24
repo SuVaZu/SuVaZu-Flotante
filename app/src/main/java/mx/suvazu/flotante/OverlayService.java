@@ -31,12 +31,13 @@ public class OverlayService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WindowManager wm;
     private WindowManager.LayoutParams lp;
-    private LinearLayout panel, toolsMenu, body, alertPanel, noticeRow, header, utilityPanel;
+    private LinearLayout panel, toolsMenu, body, alertPanel, noticeRow, header, utilityPanel, activeRow;
     private ImageButton drag;
     private TextView noticeStatus;
     private Button lampButton, pinButton, alarmSilence;
     private ImageButton lampMini;
     private PanelGestures gestures;
+    private int displaySize=1;
     private HorizontalScrollView quickNoteStrip;
     private LinearLayout quickNoteButtons;
     private int quickNoteIndex=-1,quickTimeIndex=-1;
@@ -175,7 +176,7 @@ public class OverlayService extends Service {
     private final LinearLayout[] editors=new LinearLayout[2];
     private int editing=-1;
     private int bootCount=-1;
-    private final Button[] playButton = new Button[2];
+    private final Button[] playButton = new Button[2], chronoReset=new Button[2];
     private final boolean[] showing = new boolean[4];
     private final boolean[] running = new boolean[2];
     private final long[] startedAt = new long[2], storedMs = new long[2];
@@ -207,6 +208,7 @@ public class OverlayService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         prefs = getSharedPreferences("flotante",MODE_PRIVATE);
+        displaySize=PanelLogic.clampDisplaySize(prefs.getInt("displaySize",1));
         bootCount=Settings.Global.getInt(getContentResolver(),"boot_count",-1);
         boolean sameBoot=bootCount>=0 && prefs.getInt("bootCount",-2)==bootCount;
         batteryTriggeredMask=prefs.getInt("batteryMask",0);
@@ -361,6 +363,12 @@ public class OverlayService extends Service {
         clock=txt("00:00",26,Color.WHITE,true);clock.setGravity(Gravity.CENTER);clock.setSingleLine(true);
         clock.setAutoSizeTextTypeUniformWithConfiguration(18,26,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         header.addView(clock,new LinearLayout.LayoutParams(dp(86),dp(43)));
+        GestureDetector sizeGestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
+            @Override public boolean onDown(MotionEvent e){return true;}
+            @Override public boolean onDoubleTap(MotionEvent e){setDisplaySize(PanelLogic.nextDisplaySize(displaySize));return true;}
+        });
+        clock.setContentDescription("Hora. Doble toque cambia el tamaño del reloj y accesos activos");
+        clock.setOnTouchListener((v,event)->sizeGestures.onTouchEvent(event));
         battery=txt("--%",15,0xFF90E0AA,true);
         battery.setGravity(Gravity.CENTER);
         battery.setSingleLine(true);
@@ -370,8 +378,9 @@ public class OverlayService extends Service {
         drag.setImageTintList(null);
         drag.setContentDescription("Menú. Un toque abre o cierra; mantén pulsado y arrastra para mover; doble toque cambia entre vista normal y Accesos activos");
         drag.setPadding(dp(5),dp(5),dp(5),dp(5));header.addView(drag,new LinearLayout.LayoutParams(dp(42),dp(41)));
+        activeRow=row();activeRow.setGravity(Gravity.CENTER_VERTICAL);
         lampMini=iconButton(R.drawable.ic_flashlight,"Apagar lámpara",0xFFFFD36B,0xFF665431,this::turnLampOff);
-        LinearLayout.LayoutParams lampP=new LinearLayout.LayoutParams(dp(40),dp(38));lampP.leftMargin=dp(3);header.addView(lampMini,lampP);lampMini.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lampP=new LinearLayout.LayoutParams(dp(40),dp(38));lampP.leftMargin=dp(3);activeRow.addView(lampMini,lampP);lampMini.setVisibility(View.GONE);
         quickNoteStrip=new HorizontalScrollView(this);
         quickNoteStrip.setHorizontalScrollBarEnabled(true);
         quickNoteStrip.setScrollbarFadingEnabled(true);
@@ -379,14 +388,15 @@ public class OverlayService extends Service {
         quickNoteButtons=row();
         quickNoteButtons.setGravity(Gravity.CENTER_VERTICAL);
         quickNoteStrip.addView(quickNoteButtons,new HorizontalScrollView.LayoutParams(-2,-2));
-        header.addView(quickNoteStrip,new LinearLayout.LayoutParams(0,dp(50),1));
+        activeRow.addView(quickNoteStrip,new LinearLayout.LayoutParams(0,dp(50),1));
         quickNoteStrip.setVisibility(View.GONE);
         panel.addView(header);
+        panel.addView(activeRow,new LinearLayout.LayoutParams(-1,-2));activeRow.setVisibility(View.GONE);
         makeNoticeRow();
         makeAlarmPanel();
         quickNoteScroll=new ScrollView(this) {
             @Override protected void onMeasure(int w,int h) {
-                int max=Math.max(dp(80),screenHeight()-dp(78));
+                int max=availableBodyHeight();
                 int limit=View.MeasureSpec.getMode(h)==View.MeasureSpec.UNSPECIFIED?max:Math.min(max,View.MeasureSpec.getSize(h));
                 super.onMeasure(w,View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST));
             }
@@ -397,7 +407,7 @@ public class OverlayService extends Service {
         panel.addView(quickNoteScroll,new LinearLayout.LayoutParams(-1,-2));
         bodyScroll=new ScrollView(this) {
             @Override protected void onMeasure(int widthSpec,int heightSpec) {
-                int max=Math.max(dp(80),screenHeight()-dp(84)-visibleHeight(noticeRow)-visibleHeight(alertPanel));
+                int max=availableBodyHeight();
                 int mode=View.MeasureSpec.getMode(heightSpec);
                 int limit=mode==View.MeasureSpec.UNSPECIFIED?max:Math.min(max,View.MeasureSpec.getSize(heightSpec));
                 super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST));
@@ -416,7 +426,7 @@ public class OverlayService extends Service {
         toolTile(r1,"⌛","Temporizador",this::selectNewTimer);
         toolTile(r1,"▦","Calculadora",()->openUtility(1));
         toolTile(r2,"▤","Notas",()->openUtility(2));
-        lampButton=toolTile(r2,"☀","Lámpara",()->{menuOpen=false;if(compact)miniUtilityOpen=false;applyPanelMode();toggleLamp();});
+        lampButton=toolTile(r2,"☀","Lámpara",()->{closeUtility();toggleLamp();});
         toolTile(r2,"⚙","Ajustes",()->openUtility(3));
 
         Button close = btn("Cerrar aplicación");
@@ -489,7 +499,7 @@ public class OverlayService extends Service {
     private void toggleToolsMenu(){
         finishTyping();if(editing>=0)closeEditor();
         boolean open=!menuOpen;
-        if(compact){closeQuickContent();miniUtilityOpen=false;}
+        closeQuickContent();if(compact)miniUtilityOpen=false;
         if(utility==9){utility=0;launchTimerSlot=-1;}
         menuOpen=open;applyPanelMode();
         if(open)bodyScroll.smoothScrollTo(0,0);
@@ -597,15 +607,36 @@ public class OverlayService extends Service {
         return quickChatId==null?"":"m:"+quickChatId;
     }
     private boolean lampActive(){return torch!=null&&torch.isOn();}
-    private int compactContentWidth(java.util.Map<String,String> list){
+    private int scaled(int value){return PanelLogic.scaled(value,displaySize);}
+    private int activeChipWidth(java.util.Map<String,String> list){
         int width=0;
-        for(String key:list.keySet())width+=key.startsWith("t:")?96:key.startsWith("p:")?109:54;
+        for(String key:list.keySet())width+=scaled(key.startsWith("t:")?93:key.startsWith("p:")?106:51)+scaled(3);
         return width;
+    }
+    private String shortcutState(java.util.Map<String,String> list){return displaySize+":"+list.toString();}
+    private void setDisplaySize(int size){
+        displaySize=PanelLogic.clampDisplaySize(size);
+        prefs.edit().putInt("displaySize",displaySize).apply();
+        if(utility==3&&!menuOpen&&visibleUtility()==3)drawUtility();else applyPanelMode();
+        toast(PanelLogic.displaySizeLabel(displaySize));
+    }
+    private void placeActiveRow(){
+        android.view.ViewGroup parent=compact?header:panel;
+        if(activeRow.getParent()==parent)return;
+        if(activeRow.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)activeRow.getParent()).removeView(activeRow);
+        if(compact)header.addView(activeRow,new LinearLayout.LayoutParams(0,-2,1));
+        else panel.addView(activeRow,1,new LinearLayout.LayoutParams(-1,-2));
+    }
+    private int availableBodyHeight(){
+        int head=header==null?0:Math.max(header.getMeasuredHeight(),dp(scaled(43)));
+        // Normal's active row is separate; mini's row is already inside the header.
+        int actions=compact?0:visibleHeight(activeRow);
+        return Math.max(dp(80),screenHeight()-head-actions-visibleHeight(noticeRow)-visibleHeight(alertPanel)-dp(18));
     }
     private int visibleUtility(){return compact&&!miniUtilityOpen?0:utility;}
     private int desiredWidth(java.util.Map<String,String> list){
         return Math.min(dp(PanelLogic.panelWidth(compact,quickNoteOpen,menuOpen,visibleUtility(),
-            hasAlarm()||noticeRow.getVisibility()==View.VISIBLE,lampActive(),compactContentWidth(list))),screenWidth());
+            hasAlarm()||noticeRow.getVisibility()==View.VISIBLE,lampActive(),activeChipWidth(list),displaySize)),screenWidth());
     }
     private void resizeIfNeeded(){
         if(lp==null)return;
@@ -617,42 +648,65 @@ public class OverlayService extends Service {
         java.util.LinkedHashMap<String,String> list=shortcuts();
         clock.setVisibility(compact?View.GONE:View.VISIBLE);
         battery.setVisibility(compact?View.GONE:View.VISIBLE);
-        lampMini.setVisibility(compact&&lampActive()?View.VISIBLE:View.GONE);
-        quickNoteStrip.setVisibility(compact&&!list.isEmpty()?View.VISIBLE:View.GONE);
-        if(compact)renderShortcutButtons(list);
+        placeActiveRow();
+        boolean lamp=lampActive();
+        lampMini.setVisibility(lamp?View.VISIBLE:View.GONE);
+        quickNoteStrip.setVisibility(!list.isEmpty()?View.VISIBLE:View.GONE);
+        activeRow.setVisibility(lamp||!list.isEmpty()?View.VISIBLE:View.GONE);
+        renderShortcutButtons(list);
         int shownUtility=visibleUtility();
         toolsMenu.setVisibility(menuOpen?View.VISIBLE:View.GONE);
-        utilityPanel.setVisibility(!menuOpen&&shownUtility!=0?View.VISIBLE:View.GONE);
-        bodyScroll.setVisibility(menuOpen||shownUtility!=0?View.VISIBLE:View.GONE);
-        quickNoteScroll.setVisibility(compact&&quickNoteOpen&&!menuOpen?View.VISIBLE:View.GONE);
+        utilityPanel.setVisibility(!menuOpen&&!quickNoteOpen&&shownUtility!=0?View.VISIBLE:View.GONE);
+        bodyScroll.setVisibility(!quickNoteOpen&&(menuOpen||shownUtility!=0)?View.VISIBLE:View.GONE);
+        quickNoteScroll.setVisibility(quickNoteOpen&&!menuOpen?View.VISIBLE:View.GONE);
         boolean tiny=compact&&!quickNoteOpen&&!menuOpen&&shownUtility==0;
         drag.setImageResource(compact?R.drawable.ic_flay_active:R.drawable.ic_flay_menu);
         panel.setPadding(dp(tiny?2:7),dp(tiny?2:5),dp(tiny?2:7),dp(tiny?2:6));
         panel.setBackground(bg(0xF5202B35,tiny?11:15));
         boolean timeChip=false;for(String key:list.keySet())if(key.startsWith("t:"))timeChip=true;
-        drag.getLayoutParams().height=dp(compact?(timeChip?44:38):41);drag.getLayoutParams().width=dp(compact?38:42);drag.requestLayout();
-        lampMini.getLayoutParams().height=dp(timeChip?44:38);lampMini.requestLayout();
-        quickNoteStrip.getLayoutParams().height=dp(timeChip?47:40);quickNoteStrip.requestLayout();
+        int width=desiredWidth(list);
+        // Keep the normal header fitting even on a narrow display or split screen.
+        int available=Math.max(1,width-dp(14));
+        float fit=compact?1f:Math.min(1f,available/(float)dp(scaled(86)+scaled(54)+scaled(42)));
+        clock.getLayoutParams().width=Math.max(1,Math.round(dp(scaled(86))*fit));
+        clock.getLayoutParams().height=dp(scaled(43));
+        clock.setAutoSizeTextTypeUniformWithConfiguration(10,scaled(26),1,android.util.TypedValue.COMPLEX_UNIT_SP);clock.requestLayout();
+        battery.getLayoutParams().width=Math.max(1,Math.round(dp(scaled(54))*fit));
+        battery.getLayoutParams().height=dp(scaled(43));
+        battery.setAutoSizeTextTypeUniformWithConfiguration(9,scaled(15),1,android.util.TypedValue.COMPLEX_UNIT_SP);battery.requestLayout();
+        drag.getLayoutParams().height=dp(scaled(compact?(timeChip?44:38):41));
+        drag.getLayoutParams().width=Math.max(1,Math.round(dp(scaled(compact?38:42))*fit));drag.requestLayout();
+        lampMini.getLayoutParams().height=dp(scaled(timeChip?44:38));lampMini.getLayoutParams().width=dp(scaled(40));
+        ((LinearLayout.LayoutParams)lampMini.getLayoutParams()).leftMargin=dp(scaled(3));lampMini.requestLayout();
+        quickNoteStrip.getLayoutParams().height=dp(scaled(timeChip?47:40));quickNoteStrip.requestLayout();
         for(int i=0;i<4;i++)if(sections[i]!=null)sections[i].setVisibility(
             PanelLogic.timeSectionVisible(compact,quickNoteOpen,quickTimeIndex,menuOpen,shownUtility,i)?View.VISIBLE:View.GONE);
+        for(int i=0;i<2;i++)if(playButton[i]!=null){
+            boolean quick=quickNoteOpen&&quickTimeIndex==i;
+            playButton[i].setVisibility(quick?View.GONE:View.VISIBLE);
+            chronoReset[i].setVisibility(quick?View.GONE:View.VISIBLE);
+        }
         alertPanel.setVisibility(hasAlarm()&&!compact?View.VISIBLE:View.GONE);
         refreshNotices();
         lp.width=desiredWidth(list);constrainPosition();wm.updateViewLayout(panel,lp);
     }
     private void renderShortcutButtons(java.util.LinkedHashMap<String,String> list){
-        String signature=list.toString();
+        String signature=shortcutState(list);
         if(!signature.equals(shortcutSignature)){
             shortcutSignature=signature;int oldScroll=quickNoteStrip.getScrollX();
             quickNoteButtons.removeAllViews();shortcutButtons.clear();
             for(java.util.Map.Entry<String,String> item:list.entrySet()){
                 final String key=item.getKey();Button button=btn(item.getValue());
                 boolean timer=key.startsWith("t:");
-                button.setTextSize(timer?16:15);button.setSingleLine(!timer);
+                button.setTextSize(scaled(timer?16:15));button.setSingleLine(!timer);
                 if(timer){button.setMaxLines(2);button.setGravity(Gravity.CENTER);button.setIncludeFontPadding(false);}
-                button.setAutoSizeTextTypeUniformWithConfiguration(10,timer?17:15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(timer?93:key.startsWith("p:")?106:51),dp(timer?44:38));p.leftMargin=dp(3);
+                button.setAutoSizeTextTypeUniformWithConfiguration(9,scaled(timer?17:15),1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(scaled(timer?93:key.startsWith("p:")?106:51)),dp(scaled(timer?44:38)));p.leftMargin=dp(scaled(3));
                 quickNoteButtons.addView(button,p);shortcutButtons.put(key,button);
                 button.setOnClickListener(v->openShortcut(key));
+                if(key.startsWith("t:"))button.setOnLongClickListener(v->{
+                    int id=Integer.parseInt(key.substring(2));openUtility(id<2?7:8);return true;
+                });
             }
             quickNoteStrip.post(()->quickNoteStrip.scrollTo(oldScroll,0));
         }
@@ -716,10 +770,9 @@ public class OverlayService extends Service {
     private void openShortcut(String key){
         if(key.startsWith("b:")){batteryAlert=0;persist();syncAlarms();applyPanelMode();return;}
         if(key.startsWith("a:")){launchPackage(key.substring(2));return;}
-        if(!compact||key.equals(shortcutSelected())){if(compact)minimizeQuick();return;}
+        if(key.equals(shortcutSelected())){minimizeQuick();return;}
         if(editing>=0)closeEditor();
-        closeQuickContent();menuOpen=false;miniUtilityOpen=false;
-        if(utility==9){utility=0;launchTimerSlot=-1;}
+        closeQuickContent();menuOpen=false;miniUtilityOpen=false;utility=0;launchTimerSlot=-1;
         if(key.startsWith("n:")){
             int id=Integer.parseInt(key.substring(2));if(notes.activeAt(id)==null){applyPanelMode();return;}
             quickNoteOpen=true;quickNoteIndex=id;drawQuickNote();
@@ -756,7 +809,7 @@ public class OverlayService extends Service {
         quickNoteContent.addView(quickNoteField,new LinearLayout.LayoutParams(-1,-2));
     }
     private void drawQuickTime(int id){
-        quickNoteContent.addView(quickTitle(id<2?"CRONÓMETRO "+(id+1):"TEMPORIZADOR "+(id-1),id<2?0xFF8BC5FF:0xFFFFBE76,null));
+        if(id>=2)quickNoteContent.addView(quickTitle("TEMPORIZADOR "+(id-1),0xFFFFBE76,null));
         LinearLayout section=sections[id];if(section.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)section.getParent()).removeView(section);
         quickNoteContent.addView(section);section.setVisibility(View.VISIBLE);
     }
@@ -791,10 +844,9 @@ public class OverlayService extends Service {
                 chatDisplayed=c;reviewed.put(c.id,c.messageRevision);if(sendReplyButton!=null)sendReplyButton.setEnabled(c.canReply());
             }
         }
-        if(!compact){resizeIfNeeded();return;}
         if(lampMini.getVisibility()!=(lampActive()?View.VISIBLE:View.GONE)){applyPanelMode();return;}
         java.util.LinkedHashMap<String,String> list=shortcuts();
-        if(!list.toString().equals(shortcutSignature))applyPanelMode();else {updateShortcutAppearance();resizeIfNeeded();}
+        if(!shortcutState(list).equals(shortcutSignature))applyPanelMode();else {updateShortcutAppearance();resizeIfNeeded();}
     }
     private void launchPackage(String pkg){
         try{Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);if(launch!=null)startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));else toast("Aplicación no instalada");}
@@ -1072,7 +1124,7 @@ public class OverlayService extends Service {
         boolean on=torch!=null && torch.isOn();
         lampButton.setText("☀\nLámpara"+(on?" ✓":""));
         lampButton.setTextColor(on?0xFFFFD36B:Color.WHITE);
-        if(active&&compact&&lp!=null&&!closeRequested)applyPanelMode();
+        if(active&&lp!=null&&!closeRequested)applyPanelMode();
     }
     private void turnLampOff(){
         if(torch==null||!torch.isOn())return;
@@ -1112,7 +1164,7 @@ public class OverlayService extends Service {
     }
     private void openUtility(int n) {
         finishTyping(); if(editing>=0)closeEditor();
-        if(compact){closeQuickContent();miniUtilityOpen=true;}
+        closeQuickContent();miniUtilityOpen=compact;
         menuOpen=false; toolsMenu.setVisibility(View.GONE);
         utility=n;noteDeleteConfirm=false;noteEditing=false;drawUtility();
         bodyScroll.smoothScrollTo(0,0);
@@ -1132,7 +1184,7 @@ public class OverlayService extends Service {
         applyPanelMode();
     }
     private void closeUtility(){
-        finishTyping();if(editing>=0)closeEditor();launchTimerSlot=-1;utility=0;miniUtilityOpen=false;noteEditing=false;drawUtility();
+        finishTyping();if(editing>=0)closeEditor();closeQuickContent();menuOpen=false;launchTimerSlot=-1;utility=0;miniUtilityOpen=false;noteEditing=false;drawUtility();
     }
     private int freeChrono(){return PanelLogic.firstFree(showing[0],running[0],false,showing[1],running[1],false);}
     private int freeTimer(){return PanelLogic.firstFree(showing[2],timerRunning[0],timerAlert[0],showing[3],timerRunning[1],timerAlert[1]);}
@@ -1157,9 +1209,7 @@ public class OverlayService extends Service {
         },this::closeUtility));
     }
     private void afterQuickStart(int detail){
-        if(compact){
-            closeUtility(); // keep the active shortcut visible without restoring the clock
-        }else openUtility(detail);
+        closeUtility(); // return to the mode already in use, with the new time visible
         handler.removeCallbacks(tick);handler.post(tick);
     }
     private void startTimer(int id,int minutes){
@@ -1341,6 +1391,14 @@ public class OverlayService extends Service {
         if(noteView!=null)noteView.setTextSize(notes.fontSize);
     }
     private void drawSettings(){
+        TextView sizeLabel=txt("Tamaño del panel",14,0xFFFFD36B,true);utilityPanel.addView(sizeLabel);
+        LinearLayout sizes=row();utilityPanel.addView(sizes);
+        for(int i=0;i<3;i++){
+            final int choice=i;Button b=smallButton(PanelLogic.displaySizeLabel(i),()->setDisplaySize(choice));
+            b.setTextSize(12);b.setSelected(displaySize==i);b.setBackground(bg(displaySize==i?0xFF786336:0xFF344450,8));
+            b.setTextColor(displaySize==i?0xFFF3D28D:Color.WHITE);
+            LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(0,dp(43),1);q.setMargins(dp(2),dp(3),dp(2),dp(5));sizes.addView(b,q);
+        }
         noticeStatus=txt(WhatsAppNotifications.status(this),14,0xFF90E0AA,true);utilityPanel.addView(noticeStatus);
         addWide(utilityPanel,"Permisos",()->{
             try{startActivity(new Intent(this,MainActivity.class).putExtra(MainActivity.EXTRA_PERMISSIONS,true)
@@ -1413,7 +1471,7 @@ public class OverlayService extends Service {
         line.addView(chronoText[i],new LinearLayout.LayoutParams(0,dp(43),1));
         playButton[i]=btn(running[i]?"Ⅱ":"▶");playButton[i].setContentDescription("Iniciar o pausar cronómetro");
         compactAction(line,playButton[i],40,40);
-        Button reset=btn("↺");reset.setContentDescription("Reiniciar cronómetro");compactAction(line,reset,40,40);
+        Button reset=btn("↺");chronoReset[i]=reset;reset.setContentDescription("Reiniciar cronómetro");compactAction(line,reset,40,40);
         playButton[i].setOnClickListener(v->{
             if(running[id]){storedMs[id]+=SystemClock.elapsedRealtime()-startedAt[id];running[id]=false;setTimeActive(id,true);}
             else{startedAt[id]=SystemClock.elapsedRealtime();running[id]=true;setTimeActive(id,true);}
@@ -1457,7 +1515,7 @@ public class OverlayService extends Service {
             cell.addView(count);
             cell.setOnClickListener(v->{
                 for(WhatsAppNotifications.Conversation c:WhatsAppNotifications.snapshot(this)){
-                    if(pkg.equals(c.pkg)&&!noticeClosed(c)){setCompact(true);openShortcut("m:"+c.id);return;}
+                    if(pkg.equals(c.pkg)&&!noticeClosed(c)){openShortcut("m:"+c.id);return;}
                 }
                 launchPackage(pkg);
             });
@@ -1475,10 +1533,10 @@ public class OverlayService extends Service {
             if(known>0&&!test)counts[i]=visible;
         }
         boolean pending=counts[0]+counts[1]>0;
-        noticeRow.setVisibility(pending && !compact?View.VISIBLE:View.GONE);
+        noticeRow.setVisibility(test && pending && !compact?View.VISIBLE:View.GONE);
         if(noticeStatus!=null) setTextIfChanged(noticeStatus,WhatsAppNotifications.status(this)+"\nWA: "+WhatsAppNotifications.waCount+" · WB: "+WhatsAppNotifications.wbCount);
         if(drag!=null) {
-            boolean pulse=compact && test;
+            boolean pulse=test;
             if(pulse)drag.setColorFilter(0xFF90E0AA);else drag.clearColorFilter();
             drag.setAlpha(pulse && (SystemClock.elapsedRealtime()/900)%2!=0?0.42f:1f);
         }
@@ -1598,7 +1656,7 @@ public class OverlayService extends Service {
         if(timerAlert[i]){toast("Finaliza el temporizador antes de cambiar el tiempo");return;}
         if(timerRunning[i]){toast("Pausa el temporizador antes de cambiar el tiempo");return;}
         if(editing>=0)closeEditor();
-        finishTyping();if(!compact){utility=8;menuOpen=false;drawUtility();}
+        finishTyping();if(!compact&&!quickNoteOpen){utility=8;menuOpen=false;drawUtility();}
         editing=i;
         int initial=presets[i]>0?PanelLogic.adjustMinutes((int)((presets[i]+59999)/60000),0):15;
         LinearLayout editor=editors[i];editor.removeAllViews();
@@ -1674,6 +1732,9 @@ public class OverlayService extends Service {
     }
     private GradientDrawable bg(int color,int radius) {GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private int dp(float n){return Math.round(getResources().getDisplayMetrics().density*n);}
+    @Override public void onConfigurationChanged(android.content.res.Configuration config){
+        super.onConfigurationChanged(config);if(lp!=null&&!closeRequested)applyPanelMode();
+    }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         String action=intent==null?null:intent.getAction();
         if(ACTION_CLOSE.equals(action)) {closePanel(false);return START_NOT_STICKY;}
