@@ -3,6 +3,11 @@ package mx.suvazu.flotante;
 public class PanelLogicTest {
     static void expect(boolean valid,String message) { if(!valid) throw new AssertionError(message); }
     public static void main(String[] args) {
+        expect(MenuLogic.order("timer,chrono,wrong,timer").size()==9,"menu migration keeps tools without duplicates");
+        expect(MenuLogic.order("timer,chrono").get(0).equals("timer"),"saved order");
+        expect(!MenuLogic.hidden("settings,calc").contains("settings"),"settings always accessible");
+        expect(MenuLogic.hidden("settings,calc").contains("calc"),"chosen tools hidden");
+        expect(MenuLogic.move(MenuLogic.order(""),"chrono","timer").get(1).equals("chrono"),"drag order");
         expect(PanelLogic.nextDisplaySize(0)==1&&PanelLogic.nextDisplaySize(1)==2&&PanelLogic.nextDisplaySize(2)==0,"three sizes cycle");
         expect(PanelLogic.clampDisplaySize(-3)==0&&PanelLogic.clampDisplaySize(8)==2,"size preference bounded");
         expect(PanelLogic.scaled(100,0)==85&&PanelLogic.scaled(100,1)==100&&PanelLogic.scaled(100,2)==145,"all controls scale proportionally");

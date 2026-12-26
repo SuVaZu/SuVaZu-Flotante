@@ -1,4 +1,4 @@
-# FLAY · Tu plataforma de trabajo · Versión 1.6
+# FLAY · Tu plataforma de trabajo · Versión 1.7
 
 Aplicación Android nativa sin conexión a Internet.
 
@@ -17,7 +17,7 @@ El acceso a notificaciones permite al sistema entregar las notificaciones de otr
 Mientras haya una cuenta regresiva o una alarma sonora, el servicio mantiene despierta la CPU para poder avisar con la pantalla apagada. El retraso se calcula con el reloj monotónico sin mantener la CPU despierta por sí solo.
 
 ## APK
-En GitHub Actions ejecuta **Crear APK FLAY** o espera la compilación al publicar en main. Descarga **FLAY-v1.6-APK** desde Artifacts, extrae el ZIP e instala FLAY-v1.6.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
+En GitHub Actions ejecuta **Crear APK FLAY** o espera la compilación al publicar en main. Descarga **FLAY-v1.7-APK** desde Artifacts, extrae el ZIP e instala FLAY-v1.7.apk. Android 8.0+; autoriza Mostrar sobre otras aplicaciones. Si Android restringe el acceso a notificaciones de un APK instalado externamente, revisa la sección de información de esta app y habilita el ajuste solo si confías en ella.
 
 APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones; si Android no admite la actualización, desinstalar la versión anterior borra los valores locales. No se ha probado en un dispositivo físico.
 
@@ -101,3 +101,12 @@ APK de prueba, compilado en modo debug. La firma puede cambiar entre ejecuciones
 - Iniciar cronómetro o aceptar la duración de un nuevo temporizador cierra el menú sin cambiar el modo. Los tiempos aparecen inmediatamente en la fila activa.
 - Tocar un cronómetro activo muestra el tiempo y título editable, con Finalizar como única acción. Tocar otra vez su acceso lo oculta sin detenerlo. Mantener pulsado un acceso de tiempo permite acceder a los controles completos (pausa, reinicio y demás opciones), sin iniciar otro instrumento.
 - Los datos y el identificador de la app se conservan; la firma debug puede cambiar entre compilaciones.
+
+
+## Novedades 1.7
+- Cronómetro activo: Pausar/Continuar y Finalizar. Long press conserva controles completos.
+- Recordatorios locales por fecha y hora, notificación sonora (si Android lo permite), icono activo al vencer, Atendido y cancelación. El aviso de Android utiliza alarma inexacta y puede retrasarse en reposo; no se garantiza la entrega con restricciones del sistema, permiso denegado o app forzada a detenerse.
+- Accesos directos: elige aplicaciones con actividad de lanzamiento, sin permisos de acceso a sus contenidos.
+- Captura manual de pantalla mediante permiso del sistema y servicio de proyección de una sola imagen; se oculta el panel, guarda PNG en la galería y ofrece ver/compartir. Android puede bloquear contenido protegido. No se hace grabación ni captura automática. Android 8/9 solicitan permiso de almacenamiento para guardar.
+- Ajustes → Organizar herramientas: arrastra iconos para ordenarlos, elige los visibles, restablece la distribución. Ajustes siempre permanece accesible.
+- Conversaciones WA/WB: panel a pantalla completa respetando barras del sistema. Opciones secundarias bajo ⋯, mensajes con espacio flexible, respuesta y respuestas rápidas abajo. Al minimizar recupera el modo y posición anteriores. Solo se ven avisos locales disponibles; no se accede al historial completo de WhatsApp.
