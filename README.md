@@ -1,3 +1,10 @@
+# FLAY 1.8 — Tu plataforma de trabajo
+
+- Conversaciones a pantalla completa: encabezado azul petróleo, contacto en dorado, burbujas ajustadas, fechas, compositor claro y atajos de respuesta y envío.
+- Respuestas rápidas normales: hasta 10, sin categorías ni favoritos ni buscador, en orden elegido. Se conservan archivos y respuestas antiguas; si ya existían más de 10, las primeras 10 se muestran en el selector y las restantes siguen en el administrador hasta que el usuario decida qué hacer.
+- Captura y grabación: autorización Android cada vez, video MP4 (pantalla completa, micrófono opcional), pausa, continuar, finalizar; duración en acceso activo, notificación con controles, guardado local y compartir. Sin audio interno. La rotación puede ajustar el contenido al tamaño inicial. Android puede ocultar contenido protegido. No se solicita captura nueva mientras se graba.
+- El acceso a mensajes y a respuestas directas sigue limitado a los avisos compatibles de Android.
+
 # FLAY · Tu plataforma de trabajo · Versión 1.7
 
 Aplicación Android nativa sin conexión a Internet.

@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private boolean permissionPage;
     private Button activate;
     private TextView status, summary;
-    private final TextView[] permissionStatus=new TextView[4];
+    private final TextView[] permissionStatus=new TextView[5];
     private long pendingUntil;
     private boolean targetActive;
     private final Runnable update=new Runnable(){
@@ -127,7 +127,7 @@ public class MainActivity extends Activity {
         replies.setOnClickListener(v->startActivity(new Intent(this,MySpaceActivity.class)));
         LinearLayout.LayoutParams replyP=new LinearLayout.LayoutParams(-1,-2);replyP.topMargin=dp(12);root.addView(replies,replyP);
         View spacer=new View(this);root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        TextView version=text("Versión 1.7",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
+        TextView version=text("Versión 1.8",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
         root.addView(version,new LinearLayout.LayoutParams(-1,-2));
     }
     private void renderPermissions(){
@@ -142,6 +142,7 @@ public class MainActivity extends Activity {
         addPermission(1,"🔔","Notificaciones de la aplicación","Recomendado para avisos y controles");
         addPermission(2,"◉","Avisos de WhatsApp y WB","Opcional · acceso a avisos y vistas previas si las activas");
         addPermission(3,"☀","Lámpara","Opcional · permiso de cámara para el flash");
+        addPermission(4,"◉","Micrófono","Opcional · audio al grabar pantalla");
         android.widget.CheckBox preview=new android.widget.CheckBox(this);preview.setText("Ver mensajes y responder");preview.setTextColor(WHITE);
         preview.setButtonTintList(ColorStateList.valueOf(GREEN));preview.setChecked(WhatsAppNotifications.previewEnabled(this));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(16);root.addView(preview,p);
@@ -174,8 +175,8 @@ public class MainActivity extends Activity {
     private boolean cameraPermission(){return checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED;}
     private void refresh(){
         boolean overlay=Settings.canDrawOverlays(this),notifications=appNotifications(),
-                notices=WhatsAppNotifications.permitted(this),flash=flashAvailable(),camera=cameraPermission();
-        if(summary!=null)summary.setText((overlay?"Superposición autorizada":"Superposición pendiente")+" · "+((overlay?1:0)+(notifications?1:0)+(notices?1:0)+(flash&&camera?1:0))+"/"+(flash?4:3)+" permisos");
+                notices=WhatsAppNotifications.permitted(this),flash=flashAvailable(),camera=cameraPermission(),mic=checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
+        if(summary!=null)summary.setText((overlay?"Superposición autorizada":"Superposición pendiente")+" · "+((overlay?1:0)+(notifications?1:0)+(notices?1:0)+(flash&&camera?1:0)+(mic?1:0))+"/"+(flash?5:4)+" permisos");
         if(status!=null){
             boolean running=OverlayService.active;
             if(pendingUntil>0&&(running==targetActive||SystemClock.elapsedRealtime()>pendingUntil))pendingUntil=0;
@@ -190,6 +191,7 @@ public class MainActivity extends Activity {
         setPermission(1,notifications,notifications?"Autorizado":"Pendiente · toca para autorizar");
         setPermission(2,notices,notices?"Autorizado · "+WhatsAppNotifications.status(this):"Pendiente · toca para autorizar");
         setPermission(3,flash&&camera,!flash?"Este dispositivo no tiene flash":camera?"Autorizado":"Pendiente · toca para autorizar");
+        setPermission(4,mic,mic?"Autorizado":"Opcional · toca para autorizar");
     }
     private void setPermission(int i,boolean ok,String value){
         TextView s=permissionStatus[i];if(s!=null){s.setText((ok?"✓  ":"")+value);s.setTextColor(ok?GREEN:GOLD);}
@@ -224,6 +226,7 @@ public class MainActivity extends Activity {
                     if(!cameraPermission())runtimePermission(Manifest.permission.CAMERA,20);
                     else appInfo();
                     break;
+                case 4:if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)runtimePermission(Manifest.permission.RECORD_AUDIO,30);else appInfo();break;
             }
         }catch(RuntimeException e){toast("Abre los permisos desde Configuración");}
     }

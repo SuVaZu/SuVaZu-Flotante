@@ -35,7 +35,7 @@ public final class ReplyLibraryActivity extends Activity {
                 String raw=state.getString("imported");if(raw!=null){org.json.JSONArray arr=new org.json.JSONArray(raw);for(int i=0;i<arr.length();i++)imported.add(ReplyLibrary.Attachment.parse(arr.getJSONObject(i)));}
             }catch(org.json.JSONException ignored){}
         }
-        if(draft!=null)editor();else if(categoryPage)manageCategories();else home();
+        if(draft!=null)editor();else home();
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);out.putString("filter",filter);out.putString("query",query);out.putInt("visibleLimit",visibleLimit);out.putBoolean("categoryPage",categoryPage);
@@ -70,40 +70,27 @@ public final class ReplyLibraryActivity extends Activity {
     }
     private void home(){
         detail=false;categoryPage=false;draft=null;imported.clear();
-        if(!filter.isEmpty()&&!filter.equals("*")){
-            String canonical=CategoryLogic.find(library.categories(),filter);filter=canonical==null?"":canonical;
-        }
-        screen("Respuestas rápidas","Biblioteca FLAY",this::finish);
-        wide(root,"＋  Nueva respuesta",GOLD,0xFF17232C,()->{draft=new ReplyLibrary.Entry();if(!filter.isEmpty()&&!filter.equals("*"))draft.category=filter;editor();});
-        wide(root,"⚙  Administrar categorías",CARD,GOLD,this::manageCategories);
+        ArrayList<ReplyLibrary.Entry> entries=library.load();
+        screen("Respuestas rápidas",Math.min(entries.size(),ReplyLibrary.MAX_NORMAL)+"/10 disponibles",this::finish);
+        if(entries.size()<ReplyLibrary.MAX_NORMAL)wide(root,"＋  Nueva respuesta",GOLD,BG,()->{draft=new ReplyLibrary.Entry();editor();});
+        if(entries.size()>ReplyLibrary.MAX_NORMAL){TextView legacy=text("Se conservan tus respuestas anteriores. Las primeras 10 aparecen en el chat; organiza o elimina las demás.",13,MUTED,false);root.addView(legacy);}
+        if(entries.isEmpty()){TextView empty=text("Agrega las respuestas que más utilizas.",15,MUTED,false);empty.setPadding(0,dp(22),0,0);root.addView(empty);return;}
         space(root,13);
-        EditText search=field(query,"Buscar respuesta, menú o categoría",false);search.setTextSize(15);root.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
-        space(root,12);HorizontalScrollView filters=new HorizontalScrollView(this);filters.setHorizontalScrollBarEnabled(false);filterRow=row();filters.addView(filterRow,new HorizontalScrollView.LayoutParams(-2,-2));root.addView(filters);
-        list=column();space(root,12);root.addView(list);
-        populateFilters();populateList();
-        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=s.toString();visibleLimit=20;populateList();}public void afterTextChanged(Editable e){}});
-    }
-    private void populateFilters(){
-        filterRow.removeAllViews();chip("Todas","");chip("★ Favoritas","*");
-        for(String cat:library.displayCategories())chip(cat,cat);
-    }
-    private void chip(String label,String key){
-        boolean selected=filter.equals(key);Button b=button(label,selected?0xFF665431:CARD,selected?GOLD:MUTED,()->{filter=key;visibleLimit=20;populateFilters();populateList();});
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(41));p.rightMargin=dp(7);filterRow.addView(b,p);
-    }
-    private void populateList(){
-        list.removeAllViews();ArrayList<ReplyLibrary.Entry> entries=library.query(filter,query);
-        if(entries.isEmpty()){TextView empty=text("No hay respuestas. Crea una con texto, fotos o PDF.",15,MUTED,false);empty.setPadding(dp(10),dp(30),dp(10),0);list.addView(empty);return;}
-        for(ReplyLibrary.Entry e:entries.subList(0,Math.min(entries.size(),visibleLimit))){
-            LinearLayout card=column();card.setBackground(bg(CARD,15));card.setPadding(dp(14),dp(13),dp(14),dp(13));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(11);list.addView(card,cp);
-            LinearLayout top=row();LinearLayout names=column();names.addView(text(e.category.toUpperCase(Locale.ROOT),11,GOLD,true));names.addView(text(e.label(),18,WHITE,true));top.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-            top.addView(button(e.favorite?"★":"☆",e.favorite?0xFF665431:FIELD,GOLD,()->{e.favorite=!e.favorite;library.put(e);populateList();}),new LinearLayout.LayoutParams(dp(43),dp(43)));card.addView(top);
-            if(!e.body.isEmpty()){TextView preview=text(e.body,15,MUTED,false);preview.setMaxLines(3);preview.setEllipsize(android.text.TextUtils.TruncateAt.END);preview.setPadding(0,dp(7),0,dp(6));card.addView(preview);}
-            if(!e.files.isEmpty()){addThumbnails(card,e.files,3);TextView label=text("▧  "+e.files.size()+" archivo"+(e.files.size()==1?"":"s")+"  ·  "+e.files.get(0).name,12,GREEN,true);label.setMaxLines(2);card.addView(label);}
-            space(card,9);LinearLayout controls=row();card.addView(controls);
-            action(controls,"Usar",TEAL,GREEN,()->prepare(e));action(controls,"Editar",FIELD,WHITE,()->edit(e));action(controls,"⋯",FIELD,MUTED,()->more(e));
+        for(int i=0;i<entries.size();i++){
+            ReplyLibrary.Entry e=entries.get(i);int position=i;
+            LinearLayout card=column();card.setBackground(bg(CARD,14));card.setPadding(dp(12),dp(10),dp(12),dp(10));
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(9);root.addView(card,cp);
+            LinearLayout top=row();TextView number=text(String.valueOf(i+1),13,GOLD,true);number.setGravity(Gravity.CENTER);top.addView(number,new LinearLayout.LayoutParams(dp(32),dp(40)));
+            LinearLayout words=column();words.addView(text(e.label(),17,WHITE,true));if(!e.body.isEmpty()){TextView preview=text(e.body,14,MUTED,false);preview.setMaxLines(2);preview.setEllipsize(TextUtils.TruncateAt.END);words.addView(preview);}
+            if(!e.files.isEmpty())words.addView(text("▧ "+e.files.size()+" archivo(s)",12,GREEN,true));
+            top.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+            Button edit=button("✎",FIELD,GOLD,()->edit(e));edit.setContentDescription("Editar "+e.label());top.addView(edit,new LinearLayout.LayoutParams(dp(42),dp(40)));card.addView(top);
+            LinearLayout controls=row();card.addView(controls);
+            Button up=button("↑",FIELD,GOLD,()->{library.moveNormal(e.id,-1);home();});up.setContentDescription("Subir respuesta");up.setEnabled(position>0);
+            Button down=button("↓",FIELD,GOLD,()->{library.moveNormal(e.id,1);home();});down.setContentDescription("Bajar respuesta");down.setEnabled(position<entries.size()-1);
+            controls.addView(up,new LinearLayout.LayoutParams(dp(42),dp(38)));LinearLayout.LayoutParams downp=new LinearLayout.LayoutParams(dp(42),dp(38));downp.leftMargin=dp(4);controls.addView(down,downp);
+            action(controls,"Usar",TEAL,GREEN,()->prepare(e));action(controls,"Eliminar",0xFF583942,0xFFFFC1C1,()->new AlertDialog.Builder(this).setTitle("¿Eliminar respuesta?").setMessage(e.label()).setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,j)->{library.delete(e);home();}).show());
         }
-        if(entries.size()>visibleLimit)wide(list,"Mostrar más respuestas",CARD,GOLD,()->{visibleLimit+=20;populateList();});
     }
     private void addThumbnails(LinearLayout parent,List<ReplyLibrary.Attachment> files,int limit){
         LinearLayout tiles=row();LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(80));tp.topMargin=dp(5);tp.bottomMargin=dp(7);parent.addView(tiles,tp);
@@ -119,102 +106,18 @@ public final class ReplyLibraryActivity extends Activity {
         if(files.size()>limit){TextView extra=text("+"+(files.size()-limit),20,GOLD,true);extra.setGravity(Gravity.CENTER);extra.setBackground(bg(FIELD,10));tiles.addView(extra,new LinearLayout.LayoutParams(dp(45),-1));}
         if(files.size()<limit){View spacer=new View(this);tiles.addView(spacer,new LinearLayout.LayoutParams(0,-1,limit-files.size()));}
     }
-    private AlertDialog.Builder categoryDialog(){return new AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert);}
-    private void manageCategories(){
-        detail=false;categoryPage=true;screen("Categorías","Administrar respuestas rápidas",this::home);
-        wide(root,"＋  Nueva categoría",GOLD,BG,()->editCategory(null));space(root,15);
-        if(library.displayCategories().isEmpty())root.addView(text("Aún no tienes categorías.",14,MUTED,false));
-        for(String name:library.displayCategories()){
-            int count=library.categoryCount(name);
-            LinearLayout card=column();card.setPadding(dp(14),dp(12),dp(14),dp(12));card.setBackground(bg(CARD,15));
-            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(11);root.addView(card,cp);
-            LinearLayout top=row();TextView glyph=text("▤",23,GOLD,true);glyph.setGravity(Gravity.CENTER);top.addView(glyph,new LinearLayout.LayoutParams(dp(46),dp(48)));
-            LinearLayout words=column();words.setPadding(dp(6),0,0,0);words.addView(text(name,18,WHITE,true));
-            words.addView(text(count+" "+(count==1?"respuesta":"respuestas")+(CategoryLogic.same(name,CategoryLogic.GENERAL)?" · Predeterminada":""),13,MUTED,false));
-            top.addView(words,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("›",27,MUTED,true);top.addView(arrow,new LinearLayout.LayoutParams(dp(23),-2));card.addView(top);
-            top.setContentDescription("Ver respuestas de "+name);
-            top.setOnClickListener(v->{filter=name;query="";visibleLimit=20;home();});
-            if(!CategoryLogic.same(name,CategoryLogic.GENERAL)){
-                space(card,7);LinearLayout controls=row();card.addView(controls);
-                action(controls,"Renombrar",FIELD,GOLD,()->editCategory(name));action(controls,"Eliminar",0xFF583942,0xFFFFC1C1,()->confirmCategoryRemoval(name));
-            }
-        }
-    }
-    private void editCategory(String source){
-        boolean create=source==null;LinearLayout content=column();content.setPadding(dp(20),dp(9),dp(20),dp(6));
-        EditText name=field(create?"":source,"Nombre de la categoría",false);content.addView(name);
-        name.setSelection(name.length());
-        AlertDialog dialog=categoryDialog().setTitle(create?"Nueva categoría":"Renombrar categoría").setView(content)
-            .setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null).create();
-        dialog.setOnShowListener(d->{
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-                try{
-                    String changed=create?library.createCategory(name.getText().toString()):library.renameCategory(source,name.getText().toString());
-                    if(!create&&CategoryLogic.same(filter,source))filter=changed;
-                    dialog.dismiss();manageCategories();toast(create?"Categoría creada":"Categoría actualizada");
-                }catch(IllegalArgumentException ex){name.setError(ex.getMessage());}
-            });
-            name.requestFocus();if(dialog.getWindow()!=null)dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        });dialog.show();
-    }
-    private void confirmCategoryRemoval(String name){
-        int count=library.categoryCount(name);
-        if(count==0){
-            categoryDialog().setTitle("¿Eliminar «"+name+"»?").setMessage("Esta categoría está vacía.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,i)->removeCategory(name,false)).show();return;
-        }
-        String quantity=count+(count==1?" respuesta":" respuestas");
-        categoryDialog().setTitle("Eliminar «"+name+"»")
-            .setMessage("Contiene "+quantity+". ¿Qué quieres hacer con su contenido?")
-            .setPositiveButton("Mover a General",(d,i)->removeCategory(name,false))
-            .setNeutralButton("Eliminar todo",(d,i)->categoryDialog().setTitle("¿Borrar definitivamente?")
-                .setMessage("Se eliminará «"+name+"» y "+quantity+", incluidas sus imágenes y PDF que no estén usados por otras respuestas.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Borrar definitivamente",(dd,j)->removeCategory(name,true)).show())
-            .setNegativeButton("Cancelar",null).show();
-    }
-    private void removeCategory(String name,boolean erase){
-        try{
-            int count=library.deleteCategory(name,erase);
-            if(CategoryLogic.same(filter,name))filter=erase?"":CategoryLogic.GENERAL;
-            manageCategories();toast(count==0?"Categoría eliminada":erase?"Categoría y respuestas eliminadas":"Categoría eliminada · respuestas en General");
-        }catch(IllegalArgumentException ex){toast(ex.getMessage());manageCategories();}
-    }
-    private void moveResponse(ReplyLibrary.Entry e){
-        ArrayList<String> targets=library.categories();targets.removeIf(c->CategoryLogic.same(c,e.category));
-        if(targets.isEmpty()){toast("Crea otra categoría primero");return;}
-        categoryDialog().setTitle("Mover «"+e.label()+"»").setItems(targets.toArray(new String[0]),(d,i)->{
-            try{library.moveResponse(e.id,targets.get(i));populateFilters();populateList();toast("Respuesta movida a "+targets.get(i));}
-            catch(IllegalArgumentException ex){toast(ex.getMessage());}
-        }).setNegativeButton("Cancelar",null).show();
-    }
-    private void more(ReplyLibrary.Entry e){
-        categoryDialog().setTitle(e.label()).setItems(new String[]{"Mover a categoría","Duplicar respuesta","Eliminar respuesta"},(d,which)->{
-            if(which==0){moveResponse(e);}
-            else if(which==1){draft=e.duplicate();draft.variant=(draft.variant.isEmpty()?"Copia":draft.variant+" · Copia");editor();}
-            else categoryDialog().setTitle("¿Eliminar respuesta?").setMessage(e.label()).setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(x,y)->{library.delete(e);populateFilters();populateList();}).show();
-        }).show();
-    }
     private void edit(ReplyLibrary.Entry e){try{draft=ReplyLibrary.Entry.parse(e.json());editor();}catch(org.json.JSONException ignored){toast("No se pudo editar");}}
     private void label(String label){TextView t=text(label,13,GOLD,true);t.setPadding(0,dp(13),0,dp(6));root.addView(t);}
     private void editor(){
-        detail=false;categoryPage=false;screen("Editar respuesta","Texto, variantes y archivos",this::discard);
-        label("NOMBRE");titleField=field(draft.name,"Ej. Menú del día",false);root.addView(titleField);
-        label("CATEGORÍA");categoryField=field(draft.category,"Ej. El Parrillón",false);root.addView(categoryField);
-        ArrayList<String> cats=library.displayCategories();if(!cats.isEmpty()){
-            wide(root,"Elegir categoría existente",CARD,WHITE,()->new AlertDialog.Builder(this).setTitle("Categorías").setItems(cats.toArray(new String[0]),(d,i)->categoryField.setText(cats.get(i))).show());
-        }
-        label("VARIANTE · opcional");variantField=field(draft.variant,"Ej. Sucursal, horario, versión",false);root.addView(variantField);
-        label("MENSAJE");bodyField=field(draft.body,"Texto de la respuesta (opcional si adjuntas archivos)",true);root.addView(bodyField);
-        TextView hint=text("Insertar un campo que completarás al usar la respuesta",12,MUTED,false);hint.setPadding(0,dp(9),0,dp(5));root.addView(hint);
-        LinearLayout v1=row(),v2=row();root.addView(v1);root.addView(v2);action(v1,"{tiempo}",CARD,GOLD,()->insertVariable("tiempo"));action(v1,"{importe}",CARD,GOLD,()->insertVariable("importe"));space(root,5);action(v2,"{nombre}",CARD,GOLD,()->insertVariable("nombre"));action(v2,"{dirección}",CARD,GOLD,()->insertVariable("dirección"));
-        favoriteField=new CheckBox(this);favoriteField.setText("Añadir a favoritas");favoriteField.setTextColor(GOLD);favoriteField.setButtonTintList(ColorStateList.valueOf(GOLD));favoriteField.setChecked(draft.favorite);root.addView(favoriteField);
-        label("IMÁGENES Y PDF");attachmentList=column();root.addView(attachmentList);renderFiles();
-        wide(root,"＋  Adjuntar desde el dispositivo",CARD,GREEN,this::pickFiles);importStatus=text("",13,MUTED,false);root.addView(importStatus);
+        detail=false;categoryPage=false;screen("Editar respuesta","",this::discard);
+        label("NOMBRE");titleField=field(draft.label(),"Ej. Saludo",false);root.addView(titleField);
+        label("MENSAJE");bodyField=field(draft.body,"Escribe tu respuesta",true);root.addView(bodyField);
+        label("ARCHIVOS · opcional");attachmentList=column();root.addView(attachmentList);renderFiles();
+        wide(root,"＋  Adjuntar imagen o PDF",CARD,GREEN,this::pickFiles);importStatus=text("",13,MUTED,false);root.addView(importStatus);
         wide(root,"Guardar respuesta",GOLD,BG,this::saveDraft);wide(root,"Cancelar",CARD,MUTED,this::discard);
     }
-    private void insertVariable(String s){int at=Math.max(0,bodyField.getSelectionStart());int end=Math.max(at,bodyField.getSelectionEnd());bodyField.getText().replace(at,end,"{"+s+"}");}
     private void captureDraft(){
-        if(draft==null||titleField==null)return;draft.name=titleField.getText().toString();draft.category=categoryField.getText().toString();draft.variant=variantField.getText().toString();draft.body=bodyField.getText().toString();draft.favorite=favoriteField.isChecked();
+        if(draft==null||titleField==null)return;draft.name=titleField.getText().toString();draft.variant="";draft.body=bodyField.getText().toString();
     }
     private void renderFiles(){
         attachmentList.removeAllViews();
@@ -249,19 +152,18 @@ public final class ReplyLibraryActivity extends Activity {
         },"SuVaZu-import").start();
     }
     private void saveDraft(){
-        if(busy){toast("Espera a que termine la importación");return;}captureDraft();draft.name=draft.name.trim();draft.category=draft.category.trim();draft.variant=draft.variant.trim();
+        if(busy){toast("Espera a que termine la importación");return;}captureDraft();draft.name=draft.name.trim();
         if(draft.name.isEmpty()){titleField.setError("Escribe un nombre");return;}
-        if(draft.category.isEmpty())draft.category=CategoryLogic.GENERAL;
-        try{draft.category=CategoryLogic.requireName(draft.category);}catch(IllegalArgumentException ex){categoryField.setError(ex.getMessage());return;}
         if(draft.body.trim().isEmpty()&&draft.files.isEmpty()){toast("Agrega texto o un archivo");return;}
-        library.put(draft);library.cleanup(imported);filter=draft.category;query="";home();toast("Respuesta guardada");
+        try{library.put(draft);}catch(IllegalArgumentException ex){toast(ex.getMessage());return;}
+        library.cleanup(imported);home();toast("Respuesta guardada");
     }
     private void discard(){
         if(busy){toast("Espera a que termine la importación");return;}
         new AlertDialog.Builder(this).setTitle("¿Salir sin guardar?").setNegativeButton("Seguir editando",null).setPositiveButton("Salir",(d,i)->{library.cleanup(imported);home();}).show();
     }
     private void prepare(ReplyLibrary.Entry e){
-        detail=true;categoryPage=false;screen(e.label(),e.category,this::home);
+        detail=true;categoryPage=false;screen(e.label(),"",this::home);
         ArrayList<String> fields=ReplyLogic.fields(e.body);LinkedHashMap<String,EditText> inputs=new LinkedHashMap<>();
         for(String variable:fields){label(variable.toUpperCase(Locale.ROOT));EditText f=field("","Completar "+variable,false);inputs.put(variable,f);root.addView(f);}
         label("VISTA PREVIA");EditText preview=field(e.body,"Sin texto",true);root.addView(preview);

@@ -42,6 +42,8 @@ public class OverlayService extends Service {
     private int beforeChatX,beforeChatY;
     private String quickReminderId;
     private android.net.Uri latestCapture;
+    private boolean latestVideo;
+    private TextView recordingClock;
     private java.util.List<String> menuOrder;
     private java.util.Set<String> hiddenTools;
     private HorizontalScrollView quickNoteStrip;
@@ -347,6 +349,7 @@ public class OverlayService extends Service {
     private void releaseWakeLock() { if(wakeLock!=null && wakeLock.isHeld()) wakeLock.release(); }
     private void closePanel(boolean closeTask) {
         if(closeRequested)return; closeRequested=true;
+        RecordingService.finishRecording();
         finishTyping();
         for(int i=0;i<2;i++) if(timerRunning[i]) {
             remaining[i]=PanelLogic.signedRemaining(deadline[i],SystemClock.elapsedRealtime());
@@ -581,6 +584,7 @@ public class OverlayService extends Service {
     private java.util.LinkedHashMap<String,String> shortcuts(){
         java.util.LinkedHashMap<String,String> list=new java.util.LinkedHashMap<>();
         if(batteryAlert>0)list.put("b:alarm",batteryAlert+"%");
+        if(RecordingService.busy())list.put("v:record","● REC");
         for(ReminderStore.Entry r:ReminderStore.all(this))if(r.due)list.put("r:"+r.id,"♧ "+PanelLogic.shortTitle(r.title,"Aviso"));
         for(int i=0;i<2;i++)if(MessageLogic.timeShortcut(showing[i],running[i],false))list.put("t:"+i,miniTitle(i));
         for(int i=0;i<2;i++)if(MessageLogic.timeShortcut(showing[i+2],timerRunning[i],timerAlert[i]))list.put("t:"+(i+2),miniTitle(i+2));
@@ -610,7 +614,7 @@ public class OverlayService extends Service {
     private int scaled(int value){return PanelLogic.scaled(value,displaySize);}
     private int activeChipWidth(java.util.Map<String,String> list){
         int width=0;
-        for(String key:list.keySet())width+=scaled(key.startsWith("t:")?93:(key.startsWith("p:")||key.startsWith("r:"))?106:51)+scaled(3);
+        for(String key:list.keySet())width+=scaled(key.startsWith("t:")?93:(key.startsWith("p:")||key.startsWith("r:")||key.startsWith("v:"))?106:51)+scaled(3);
         return width;
     }
     private String shortcutState(java.util.Map<String,String> list){return displaySize+":"+list.toString();}
@@ -716,7 +720,7 @@ public class OverlayService extends Service {
                 button.setTextSize(scaled(timer?16:15));button.setSingleLine(!timer);
                 if(timer){button.setMaxLines(2);button.setGravity(Gravity.CENTER);button.setIncludeFontPadding(false);}
                 button.setAutoSizeTextTypeUniformWithConfiguration(9,scaled(timer?17:15),1,android.util.TypedValue.COMPLEX_UNIT_SP);
-                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(scaled(timer?93:(key.startsWith("p:")||key.startsWith("r:"))?106:51)),dp(scaled(timer?44:38)));p.leftMargin=dp(scaled(3));
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(scaled(timer?93:(key.startsWith("p:")||key.startsWith("r:")||key.startsWith("v:"))?106:51)),dp(scaled(timer?44:38)));p.leftMargin=dp(scaled(3));
                 quickNoteButtons.addView(button,p);shortcutButtons.put(key,button);
                 button.setOnClickListener(v->openShortcut(key));
                 if(key.startsWith("t:"))button.setOnLongClickListener(v->{
@@ -734,6 +738,7 @@ public class OverlayService extends Service {
             int fg=Color.WHITE,base=0xFF3A4855;
             if(k.startsWith("b:")){fg=0xFFFF8A80;base=0xFF593238;pulse=true;}
             else if(k.startsWith("r:")){fg=0xFFFFD36B;base=0xFF665431;pulse=true;}
+            else if(k.startsWith("v:")){fg=RecordingService.isPaused()?0xFFFFD36B:0xFFFFA2A2;base=0xFF593238;setTextIfChanged(b,(RecordingService.isPaused()?"Ⅱ ":"● ")+RecordingService.time());if(recordingClock!=null)setTextIfChanged(recordingClock,RecordingService.time());}
             else if(k.startsWith("n:")){fg=0xFFFFD36B;if(sel)base=0xFF68562F;}
             else if(k.startsWith("p:")){
                 fg=0xFF90E0AA;base=sel?0xFF2F614F:0xFF314D42;
@@ -784,6 +789,7 @@ public class OverlayService extends Service {
     }
     private void minimizeQuick(){closeQuickContent();applyPanelMode();}
     private void openShortcut(String key){
+        if(key.startsWith("v:")){if(utility==15&&!menuOpen)closeUtility();else openUtility(15);return;}
         if(key.startsWith("b:")){batteryAlert=0;persist();syncAlarms();applyPanelMode();return;}
         if(key.startsWith("a:")){launchPackage(key.substring(2));return;}
         if(key.equals(shortcutSelected())){minimizeQuick();return;}
@@ -958,32 +964,22 @@ public class OverlayService extends Service {
         try{startActivity(new Intent(this,ReplyLibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){toast("Abre la biblioteca desde FLAY");}
     }
     private void drawReplySelection(LinearLayout parent,boolean chat){
-        addWide(parent,chat?"‹ Volver al mensaje":"Administrar biblioteca",chat?this::returnFromPicker:this::openLibraryManager);
-        if(chat)addWide(parent,"Administrar biblioteca",this::openLibraryManager);
-        final String[] selected={""};
-        EditText search=editText("","Buscar respuesta",14,1,1);search.setSingleLine(true);parent.addView(search,new LinearLayout.LayoutParams(-1,dp(43)));
-        HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout cats=row();scroll.addView(cats);parent.addView(scroll,new LinearLayout.LayoutParams(-1,dp(46)));
-        LinearLayout results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);parent.addView(results);
-        Runnable update=()->{
-            results.removeAllViews();java.util.ArrayList<ReplyLibrary.Entry> entries=library.query(selected[0],search.getText().toString());
-            if(entries.isEmpty())results.addView(txt("Sin respuestas en esta categoría",13,0xFFB9C7D0,false));
-            for(ReplyLibrary.Entry e:entries){
-                LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(bg(0xFF303F4C,10));card.setPadding(dp(8),dp(7),dp(8),dp(7));
-                TextView title=txt((e.favorite?"★  ":"")+e.label(),15,0xFFFFD36B,true);card.addView(title);
-                if(!e.body.isEmpty()){TextView line=txt(e.body,13,0xFFC5D1D8,false);line.setMaxLines(2);line.setEllipsize(android.text.TextUtils.TruncateAt.END);card.addView(line);}
-                if(!e.files.isEmpty())card.addView(txt("▧ "+e.files.size()+" archivo(s)",12,0xFF90E0AA,true));
-                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(4),0,dp(3));results.addView(card,p);
-                card.setOnClickListener(v->{finishTyping();prepareReply(parent,e,chat);});
-            }
-        };
-        java.util.ArrayList<String> categories=new java.util.ArrayList<>();categories.add("*");categories.add("");categories.addAll(library.displayCategories());
-        for(String key:categories){Button b=smallButton(key.equals("*")?"★ Favoritas":key.isEmpty()?"Todas":key,()->{selected[0]=key;for(int i=0;i<cats.getChildCount();i++)((Button)cats.getChildAt(i)).setTextColor(Color.WHITE);update.run();});
-            b.setTextColor(key.isEmpty()?0xFFFFD36B:Color.WHITE);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(37));p.setMargins(0,dp(3),dp(5),0);cats.addView(b,p);
-            b.setOnClickListener(v->{selected[0]=key;for(int n=0;n<cats.getChildCount();n++)((Button)cats.getChildAt(n)).setTextColor(Color.WHITE);b.setTextColor(0xFFFFD36B);update.run();});
+        if(chat)addWide(parent,"‹ Volver al mensaje",this::returnFromPicker);
+        addWide(parent,"Administrar respuestas",this::openLibraryManager);
+        java.util.ArrayList<ReplyLibrary.Entry> entries=library.normalEntries();
+        if(entries.isEmpty())parent.addView(txt("Aún no tienes respuestas guardadas.",13,0xFFB9C7D0,false));
+        for(ReplyLibrary.Entry e:entries){
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(bg(0xFF303F4C,12));card.setPadding(dp(12),dp(9),dp(12),dp(9));
+            card.addView(txt(e.label(),16,0xFFFFD36B,true));
+            if(!e.body.isEmpty()){TextView preview=txt(e.body,13,0xFFC5D1D8,false);preview.setMaxLines(2);preview.setEllipsize(android.text.TextUtils.TruncateAt.END);card.addView(preview);}
+            if(!e.files.isEmpty())card.addView(txt("▧ "+e.files.size()+" archivo(s)",12,0xFF90E0AA,true));
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.setMargins(0,dp(4),0,dp(3));parent.addView(card,params);
+            card.setOnClickListener(v->{finishTyping();
+                if(chat&&chatDisplayed!=null&&chatDisplayed.canReply()&&e.files.isEmpty()&&ReplyLogic.fields(e.body).isEmpty()&&!e.body.trim().isEmpty()){
+                    pickerDraft=e.body;returnFromPicker();
+                }else prepareReply(parent,e,chat);
+            });
         }
-        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){update.run();}public void afterTextChanged(Editable e){}});
-        update.run();
     }
     private String pickerDraft="";
     private void openChatPicker(){
@@ -1070,16 +1066,20 @@ public class OverlayService extends Service {
             String status=chatDisplayed!=null&&chatDisplayed.summary?chatDisplayed.body:chatDisplayed==null?(archive.enabled()?"Sin avisos nuevos ni historial visible":"Sin avisos nuevos. Activa el historial en Ajustes si quieres guardarlo."):chatDisplayed.messages.isEmpty()?"Vista previa no disponible":"Sin mensajes visibles";
             TextView empty=txt(status,13,0xFFB9C7D0,false);empty.setPadding(dp(8),dp(12),dp(8),dp(12));chatMessages.addView(empty);
         }
+        String lastDay="";
         for(int i=Math.max(0,messages.size()-chatLimit);i<messages.size();i++){
             ChatMessage m=messages.get(i);
+            String day=new SimpleDateFormat("dd/MM/yyyy",Locale.getDefault()).format(new Date(m.time));
+            if(!day.equals(lastDay)){TextView date=txt(day.equals(new SimpleDateFormat("dd/MM/yyyy",Locale.getDefault()).format(new Date()))?"Hoy":day,12,0xFFB9C7D0,false);date.setGravity(Gravity.CENTER);date.setPadding(0,dp(8),0,dp(8));chatMessages.addView(date);lastDay=day;}
             LinearLayout line=row();line.setGravity(m.direction==ChatMessage.OUT?Gravity.END:Gravity.START);
             LinearLayout bubble=new LinearLayout(this);bubble.setOrientation(LinearLayout.VERTICAL);bubble.setPadding(dp(10),dp(8),dp(10),dp(8));
-            bubble.setBackground(bg(m.direction==ChatMessage.OUT?0xFF285747:m.direction==ChatMessage.IN?0xFF354451:0xFF303740,11));
-            TextView who=txt(m.label(),11,m.direction==ChatMessage.OUT?0xFF90E0AA:0xFFFFD36B,true);bubble.addView(who);
-            TextView body=txt(m.text,15,Color.WHITE,false);body.setLineSpacing(dp(3),1f);bubble.addView(body);
-            String time=new SimpleDateFormat("dd/MM · HH:mm",Locale.getDefault()).format(new Date(m.time));
-            TextView stamp=txt(time+(m.handedOff?" · Solicitud de envío":""),10,0xFFB9C7D0,false);stamp.setGravity(Gravity.END);bubble.addView(stamp);
-            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(Math.max(dp(100),Math.min(dp(560),(int)(screenWidth()*.79))),-2);bp.setMargins(dp(3),dp(3),dp(3),dp(4));line.addView(bubble,bp);chatMessages.addView(line,new LinearLayout.LayoutParams(-1,-2));
+            bubble.setBackground(bg(m.direction==ChatMessage.OUT?0xFF285747:m.direction==ChatMessage.IN?0xFF354854:0xFF303740,15));
+            int maximum=Math.max(dp(90),Math.min(dp(560),(int)(screenWidth()*.78))-dp(20));
+            TextView who=txt(m.label(),11,m.direction==ChatMessage.OUT?0xFF90E0AA:0xFFFFD36B,true);who.setMaxWidth(maximum);who.setMaxLines(2);bubble.addView(who);
+            TextView body=txt(m.text,16,Color.WHITE,false);body.setMaxWidth(maximum);body.setLineSpacing(dp(3),1f);bubble.addView(body);
+            String time=new SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(m.time));
+            TextView stamp=txt(time+(m.handedOff?" · Solicitud de envío":""),10,0xFFB9C7D0,false);stamp.setGravity(Gravity.END);stamp.setMaxWidth(maximum);bubble.addView(stamp);
+            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.setMargins(dp(3),dp(3),dp(3),dp(4));line.addView(bubble,bp);chatMessages.addView(line,new LinearLayout.LayoutParams(-1,-2));
             View.OnLongClickListener longPress=v->{selectedMessageId=m.id;renderChatMessages(false);return true;};bubble.setOnLongClickListener(longPress);body.setOnLongClickListener(longPress);
             if(m.id.equals(selectedMessageId)){
                 LinearLayout actions=row();chatMessages.addView(actions);addAction(actions,"Copiar",()->{copy(m.text);selectedMessageId=null;renderChatMessages(false);});
@@ -1091,10 +1091,22 @@ public class OverlayService extends Service {
     private void drawChat(WhatsAppNotifications.Conversation c){drawConversation(c,quickPinId==null?null:pins.get(quickPinId));}
     private void drawConversation(WhatsAppNotifications.Conversation c,PinStore.Pin p){
         chatDisplayed=c;quickChatId=c==null?null:c.id;quickNoteOpen=true;
-        String title=p!=null?(p.pinned?"📌 ":"★ ")+p.label():c.app()+" · "+c.title;
-        LinearLayout top=quickTitle(title,0xFF90E0AA,this::closeConversation);
-        Button more=smallButton("⋯",()->{});more.setContentDescription("Opciones de conversación");more.setTextSize(23);
-        top.addView(more,1,new LinearLayout.LayoutParams(dp(40),dp(38)));quickNoteContent.addView(top);
+        String title=p!=null?p.alias:c.title;
+        String pkg=p!=null?p.pkg:c.pkg;
+        if(p==null&&c!=null&&!c.summary&&(title.toLowerCase(Locale.ROOT).startsWith("activo")||title.equalsIgnoreCase("Conversación"))){
+            java.util.LinkedHashSet<String> names=new java.util.LinkedHashSet<>();for(ChatMessage m:c.messages)if(m.direction==ChatMessage.IN&&!m.sender.trim().isEmpty())names.add(m.sender);
+            if(names.size()==1)title=names.iterator().next();
+        }
+        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(9),dp(8),dp(7),dp(8));top.setBackground(bg(0xFF29404B,12));
+        String letter=title.trim().isEmpty()?"?":new String(Character.toChars(title.trim().codePointAt(0))).toUpperCase(Locale.ROOT);
+        TextView avatar=txt(letter,20,0xFFA0E7B9,true);avatar.setGravity(Gravity.CENTER);avatar.setBackground(bg(0xFF346A56,25));top.addView(avatar,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);identity.setPadding(dp(9),0,dp(4),0);
+        TextView name=txt((p!=null&&p.pinned?"★ ":"")+title,18,0xFFFFD36B,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);identity.addView(name);
+        identity.addView(txt(WhatsAppNotifications.WA.equals(pkg)?"WhatsApp":"WhatsApp Business",12,0xFF90E0AA,false));top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
+        Button more=smallButton("⋯",()->{});more.setContentDescription("Opciones de conversación");more.setTextSize(23);compactAction(top,more,37,40);
+        Button hide=smallButton("−",this::minimizeQuick);hide.setContentDescription("Minimizar conversación");compactAction(top,hide,37,40);
+        Button close=smallButton("×",this::closeConversation);close.setContentDescription("Cerrar conversación");close.setTextColor(0xFFFFC6C6);close.setBackground(bg(0xFF54343B,10));compactAction(top,close,37,40);
+        quickNoteContent.addView(top);
         LinearLayout options=new LinearLayout(this);options.setOrientation(LinearLayout.VERTICAL);options.setVisibility(View.GONE);quickNoteContent.addView(options);
         more.setOnClickListener(v->{boolean show=options.getVisibility()!=View.VISIBLE;options.setVisibility(show?View.VISIBLE:View.GONE);if(!show)confirmClearChat=false;});
         addWide(options,"A nota",()->{StringBuilder all=new StringBuilder();for(ChatMessage m:visibleMessages()){if(all.length()>0)all.append("\n\n");all.append(m.label()).append(": ").append(m.text);}if(all.length()==0)toast("No hay mensajes visibles");else saveNoteText(all.toString());options.setVisibility(View.GONE);});
@@ -1111,17 +1123,19 @@ public class OverlayService extends Service {
         options.addView(clear,new LinearLayout.LayoutParams(-1,dp(42)));
         clear.setOnClickListener(v->{if(!confirmClearChat){confirmClearChat=true;clear.setText("Confirmar borrado local");return;}clearConversationHistory();clear.setText("Borrar historial local");options.setVisibility(View.GONE);});
         chatMessageScroll=new ScrollView(this);
-        chatMessageScroll.setFillViewport(false);chatMessageScroll.setBackground(bg(0xFF152028,10));
+        chatMessageScroll.setFillViewport(false);chatMessageScroll.setBackground(bg(0xFF151E28,10));
         chatMessageScroll.setOnTouchListener((v,event)->{if(event.getActionMasked()==MotionEvent.ACTION_DOWN||event.getActionMasked()==MotionEvent.ACTION_MOVE)v.getParent().requestDisallowInterceptTouchEvent(true);else v.getParent().requestDisallowInterceptTouchEvent(false);return false;});
         chatMessages=new LinearLayout(this);chatMessages.setOrientation(LinearLayout.VERTICAL);chatMessages.setPadding(dp(6),dp(6),dp(6),dp(6));chatMessageScroll.addView(chatMessages,new ScrollView.LayoutParams(-1,-2));
         quickNoteContent.addView(chatMessageScroll,new LinearLayout.LayoutParams(-1,0,1));renderChatMessages(true);
         if(c==null||!c.canReply()){
             quickNoteContent.addView(txt("Respuesta directa solo con aviso compatible.",12,0xFFB9C7D0,false));addWide(quickNoteContent,"Respuestas rápidas",this::openChatPicker);return;
         }
-        replyField=editText("","Escribe una respuesta",16,1,4);replyField.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);quickNoteContent.addView(replyField,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout composeActions=row();quickNoteContent.addView(composeActions);
-        addAction(composeActions,"Respuestas rápidas",this::openChatPicker);
-        sendReplyButton=smallButton("Enviar",()->{
+        LinearLayout composeActions=row();composeActions.setGravity(Gravity.CENTER_VERTICAL);composeActions.setPadding(dp(7),dp(9),dp(7),dp(9));composeActions.setBackground(bg(0xFF2D3D49,12));quickNoteContent.addView(composeActions);
+        ImageButton bolt=iconButton(R.drawable.ic_bolt,"Respuestas rápidas",0xFFFFD36B,0xFF45535A,this::openChatPicker);composeActions.addView(bolt,new LinearLayout.LayoutParams(dp(44),dp(46)));
+        replyField=editText("","Escribe un mensaje",16,1,4);replyField.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        replyField.setTextColor(0xFF17232D);replyField.setHintTextColor(0xFF475569);replyField.setBackground(bg(0xFFE3EBEF,20));replyField.setPadding(dp(13),dp(12),dp(13),dp(12));
+        LinearLayout.LayoutParams input=new LinearLayout.LayoutParams(0,-2,1);input.setMargins(dp(7),0,dp(7),0);composeActions.addView(replyField,input);
+        sendReplyButton=smallButton("➤",()->{
             if(replyField==null||chatDisplayed==null)return;
             String draft=replyField.getText().toString();if(draft.trim().isEmpty()){toast("Escribe una respuesta");return;}
             WhatsAppNotifications.Conversation displayed=chatDisplayed;
@@ -1132,7 +1146,7 @@ public class OverlayService extends Service {
                 replyField.setText("");finishTyping();renderChatMessages(true);toast("Respuesta entregada a "+displayed.app()+" para enviar");
             }else toast("El aviso cambió o no permite responder. Abre el chat.");
         });
-        sendReplyButton.setBackground(bg(0xFF2F614F,9));LinearLayout.LayoutParams sendP=new LinearLayout.LayoutParams(0,dp(41),1);sendP.setMargins(dp(2),dp(2),dp(2),dp(2));composeActions.addView(sendReplyButton,sendP);
+        sendReplyButton.setContentDescription("Enviar mensaje");sendReplyButton.setTextSize(22);sendReplyButton.setBackground(bg(0xFF346A56,25));composeActions.addView(sendReplyButton,new LinearLayout.LayoutParams(dp(46),dp(46)));
     }
 
     private void rebuildTools(){
@@ -1149,7 +1163,7 @@ public class OverlayService extends Service {
                 case "lamp":action=()->{closeUtility();toggleLamp();};break;
                 case "reminders":action=()->openUtility(10);break;
                 case "apps":action=()->openUtility(11);break;
-                case "capture":action=this::takeScreenshot;break;
+                case "capture":action=()->openUtility(15);break;
                 default:action=()->openUtility(3);
             }
             Button b=toolTile(line,MenuLogic.SYMBOLS[i],MenuLogic.LABELS[i],action);
@@ -1237,17 +1251,35 @@ public class OverlayService extends Service {
         addWide(utilityPanel,"Guardar",()->{String name=title.getText().toString().trim();if(!ReminderStore.add(this,name,when.getTimeInMillis())){toast("Escribe un título y selecciona una fecha futura (máximo 100 recordatorios)");return;}finishTyping();toast("Recordatorio guardado");closeUtility();});
         utilityPanel.addView(txt("Permite notificaciones para oír los avisos. Android puede retrasarlos si el dispositivo está en reposo.",12,0xFFB9C7D0,false));
     }
-    private void takeScreenshot(){
-        closeUtility();try{startActivity(new Intent(this,CaptureActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){toast("No se pudo abrir la captura");}
+    private void startCapture(boolean video,boolean mic){
+        if(RecordingService.busy()){toast("Finaliza la grabación primero");return;}
+        closeUtility();try{startActivity(new Intent(this,CaptureActivity.class).putExtra("video",video).putExtra("mic",mic).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){toast("No se pudo abrir la captura");}
     }
-    static void captureCompleted(android.net.Uri uri){
-        OverlayService s=activeInstance;if(s==null||!active||s.closeRequested)return;s.latestCapture=uri;s.openUtility(14);
+    static void recordingChanged(){
+        OverlayService s=activeInstance;if(s==null||!active||s.closeRequested)return;
+        if(s.utility==15&&!s.menuOpen)s.drawUtility();else s.applyPanelMode();
+    }
+    static void captureCompleted(android.net.Uri uri){OverlayService s=activeInstance;if(s==null||!active||s.closeRequested)return;s.latestCapture=uri;s.latestVideo=false;s.openUtility(14);}
+    static void videoCompleted(android.net.Uri uri){OverlayService s=activeInstance;if(s==null||!active||s.closeRequested)return;s.latestCapture=uri;s.latestVideo=true;s.openUtility(14);}
+    private void drawCaptureMenu(){
+        if(RecordingService.busy()){
+            recordingClock=txt(RecordingService.time(),30,RecordingService.isPaused()?0xFFFFD36B:0xFFFFA2A2,true);recordingClock.setGravity(Gravity.CENTER);utilityPanel.addView(recordingClock,new LinearLayout.LayoutParams(-1,dp(57)));
+            utilityPanel.addView(txt(RecordingService.isPaused()?"En pausa":"Grabación en curso",13,0xFFB9C7D0,false));
+            addWide(utilityPanel,RecordingService.isPaused()?"▶ Continuar":"Ⅱ Pausar",RecordingService::toggle);
+            addWide(utilityPanel,"■ Finalizar grabación",RecordingService::finishRecording);
+            addWide(utilityPanel,"Minimizar",this::closeUtility);return;
+        }
+        addWide(utilityPanel,"▧ Captura de pantalla",()->startCapture(false,false));
+        CheckBox audio=new CheckBox(this);audio.setText("Micrófono");audio.setTextColor(Color.WHITE);audio.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFFE8BE73));audio.setChecked(prefs.getBoolean("recordMic",false));utilityPanel.addView(audio);
+        audio.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("recordMic",on).apply());
+        addWide(utilityPanel,"● Grabar pantalla",()->startCapture(true,audio.isChecked()));
     }
     private void drawCaptureResult(){
-        if(latestCapture==null){utilityPanel.addView(txt("Sin captura",13,Color.WHITE,false));return;}
-        final android.net.Uri uri=latestCapture;utilityPanel.addView(txt("Guardada en la galería",17,0xFF90E0AA,true));
-        addWide(utilityPanel,"Ver captura",()->{try{closeUtility();startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"image/png").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(RuntimeException e){toast("Abre la galería para verla");}});
-        addWide(utilityPanel,"Compartir",()->{Intent send=new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);send.setClipData(ClipData.newUri(getContentResolver(),"Captura FLAY",uri));try{closeUtility();startActivity(Intent.createChooser(send,"Compartir captura").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){toast("No se pudo compartir");}});
+        if(latestCapture==null){utilityPanel.addView(txt("Sin archivo",13,Color.WHITE,false));return;}
+        final android.net.Uri uri=latestCapture;final String mime=latestVideo?"video/mp4":"image/png";
+        utilityPanel.addView(txt(latestVideo?"Video guardado":"Captura guardada",17,0xFF90E0AA,true));
+        addWide(utilityPanel,latestVideo?"Ver video":"Ver captura",()->{try{closeUtility();startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(RuntimeException e){toast("Abre la galería para verlo");}});
+        addWide(utilityPanel,"Compartir",()->{Intent send=new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);send.setClipData(ClipData.newUri(getContentResolver(),"FLAY",uri));try{closeUtility();startActivity(Intent.createChooser(send,"Compartir").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){toast("No se pudo compartir");}});
     }
     private Button toolTile(LinearLayout parent,String symbol,String name,Runnable action) {
         Button b=btn(symbol+"\n"+name); b.setTextSize(12); b.setGravity(Gravity.CENTER);
@@ -1304,17 +1336,17 @@ public class OverlayService extends Service {
         bodyScroll.smoothScrollTo(0,0);
     }
     private void drawUtility() {
-        utilityPanel.removeAllViews(); noticeStatus=null; calcDisplay=null; noteField=null;noteView=null;pinButton=null;
+        utilityPanel.removeAllViews(); recordingClock=null; noticeStatus=null; calcDisplay=null; noteField=null;noteView=null;pinButton=null;
         utilityPanel.setVisibility(utility==0?View.GONE:View.VISIBLE);
         if(utility==0){applyPanelMode();return;}
         utilityPanel.setPadding(dp(3),dp(2),dp(3),dp(3));
         LinearLayout title=row();title.setGravity(Gravity.CENTER_VERTICAL);
-        TextView sectionTitle=txt(utility==1?"Calculadora":utility==2?"Notas":utility==4?"Respuestas rápidas":utility==5?"Historial":utility==6?"Favoritos":utility==7?"Cronómetros":utility==8?"Temporizadores":utility==9?"Temporizador":utility==10?"Recordatorios":utility==11?"Accesos directos":utility==12?"Elegir aplicaciones":utility==13?"Organizar herramientas":utility==14?"Captura de pantalla":"Ajustes",15,0xFFFFD36B,true);
+        TextView sectionTitle=txt(utility==1?"Calculadora":utility==2?"Notas":utility==4?"Respuestas rápidas":utility==5?"Historial":utility==6?"Favoritos":utility==7?"Cronómetros":utility==8?"Temporizadores":utility==9?"Temporizador":utility==10?"Recordatorios":utility==11?"Accesos directos":utility==12?"Elegir aplicaciones":utility==13?"Organizar herramientas":utility==14?"Archivo guardado":utility==15?"Captura y grabación":"Ajustes",15,0xFFFFD36B,true);
         sectionTitle.setGravity(Gravity.CENTER_VERTICAL);title.addView(sectionTitle,new LinearLayout.LayoutParams(0,dp(34),1));
         if(utility==2){Button plus=smallButton("＋",()->noteNavigate(notes::add));plus.setTextSize(20);plus.setContentDescription("Nueva nota");compactAction(title,plus,36,34);}
         Button hide=smallButton("✕",this::closeUtility);
         hide.setTextSize(17);hide.setContentDescription("Cerrar apartado");compactAction(title,hide,36,34);utilityPanel.addView(title);
-        if(utility==1)drawCalculator();else if(utility==2)drawNotes();else if(utility==4)drawReplySelection(utilityPanel,false);else if(utility==5)drawHistory();else if(utility==6)managePins();else if(utility==3)drawSettings();else if(utility==9)drawLaunchTimer();else if(utility==10)drawReminders();else if(utility==11||utility==12)drawFavoriteApps(utility==12);else if(utility==13)drawOrganizeTools();else if(utility==14)drawCaptureResult();
+        if(utility==1)drawCalculator();else if(utility==2)drawNotes();else if(utility==4)drawReplySelection(utilityPanel,false);else if(utility==5)drawHistory();else if(utility==6)managePins();else if(utility==3)drawSettings();else if(utility==9)drawLaunchTimer();else if(utility==10)drawReminders();else if(utility==11||utility==12)drawFavoriteApps(utility==12);else if(utility==13)drawOrganizeTools();else if(utility==14)drawCaptureResult();else if(utility==15)drawCaptureMenu();
         applyPanelMode();
     }
     private void closeUtility(){

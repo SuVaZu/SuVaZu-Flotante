@@ -11,6 +11,7 @@ import org.json.*;
 final class ReplyLibrary {
     static final long MAX_FILE=25L*1024*1024;
     static final int MAX_ATTACHMENTS=12;
+    static final int MAX_NORMAL=10;
     static final String AUTHORITY="mx.suvazu.flotante.library";
     static final class Attachment {
         final String id,name,mime;final long size;
@@ -73,7 +74,15 @@ final class ReplyLibrary {
         String canonical=CategoryLogic.find(cats,e.category);
         if(canonical!=null)e.category=canonical;else cats.add(e.category);
         int index=-1;for(int i=0;i<a.size();i++)if(a.get(i).id.equals(e.id)){index=i;break;}
+        if(index<0&&a.size()>=MAX_NORMAL)throw new IllegalArgumentException("Máximo 10 respuestas rápidas");
         if(index>=0){Entry old=a.set(index,e);saveState(a,cats);cleanup(old.files);}else{a.add(e);saveState(a,cats);}
+    }
+    /** Existing entries above the new limit remain available for management, never deleted automatically. */
+    ArrayList<Entry> normalEntries(){ArrayList<Entry> a=load();return new ArrayList<>(a.subList(0,Math.min(a.size(),MAX_NORMAL)));}
+    void moveNormal(String id,int direction){
+        ArrayList<Entry> a=load();for(int i=0;i<a.size();i++)if(a.get(i).id.equals(id)){
+            int target=i+direction;if(target>=0&&target<a.size()){Collections.swap(a,i,target);saveState(a,categoryNames(a));}return;
+        }
     }
     void delete(Entry e){
         ArrayList<Entry> a=load();ArrayList<String> cats=categoryNames(a);
