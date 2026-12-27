@@ -1,3 +1,10 @@
+# FLAY 2.2 — Versión sencilla: respuestas rápidas y avisos activos
+
+- Se retiran los favoritos, anclajes e historial local de conversaciones WA/WB. En instalaciones compatibles, se eliminan únicamente las preferencias de esas funciones de versiones anteriores. No se modifica el historial de WhatsApp.
+- Únicamente aparecen accesos de avisos activos. Se muestran los mensajes expuestos por el aviso actual; los borradores y las solicitudes de envío asociadas se mantienen temporalmente en RAM, no en disco. Al desaparecer el aviso desaparecen su acceso y sus mensajes.
+- Si la ventana estaba abierta, queda temporalmente el compositor con su borrador y la opción de continuar en WhatsApp, sin mensajes antiguos. Al cerrarla o minimizarla sin aviso se descarta. Bloquear el dispositivo o retirar permisos cierra la vista.
+- Se mantienen las 10 respuestas rápidas, los atajos de copiar y guardar una nota de forma expresa, y el resto de herramientas (incluido el historial de calculadora y los accesos directos de aplicaciones).
+
 # FLAY 2.1 — Corrección de ecos de respuesta
 
 - Se registra qué mensajes ya existían antes de solicitar un envío. Esto evita asociar una notificación previa a una respuesta nueva.

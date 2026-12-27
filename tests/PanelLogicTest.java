@@ -206,6 +206,17 @@ public class PanelLogicTest {
         ChatMessage oldEcho=new ChatMessage("oldEcho","Tú","Llegó",sent+140000,ChatMessage.UNKNOWN,false,"later",sent+140000,false,null);
         expect(!ChatMessage.replyEcho(own21,oldEcho),"distant unknown is not automatically merged");
         expect(ChatMessage.replyEcho(own21,new ChatMessage("unicode","Tú","Llego\u0301 ",sent+4000,ChatMessage.UNKNOWN,false)),"normalize equivalent accents and edge whitespace");
+        // Removing WhatsApp chat persistence must leave the other tools untouched.
+        for(String key:new String[]{"pinnedChats","chatHistoryEnabled","chatArchive.example","closedNotices","deletedNoticeMessages","deletedPendingEchoes"})
+            expect(MessageLogic.legacyChatPreference(key),"retired chat storage removed: "+key);
+        for(String key:new String[]{"quickNotes","calculatorHistory","replyLibrary","replyCategories","favoriteApps","favoriteAppOrder","toolOrder","messagePreview","timerPreset0"})
+            expect(!MessageLogic.legacyChatPreference(key),"other FLAY data retained: "+key);
+        java.util.Map<String,String> activeState=new java.util.HashMap<>();
+        activeState.put("wa-active","draft");activeState.put("wb-removed","old draft");
+        MessageLogic.retainActive(activeState,java.util.Collections.singleton("wa-active"));
+        expect(activeState.size()==1&&activeState.containsKey("wa-active"),"removed notice draft discarded, active draft retained");
+        MessageLogic.retainActive(activeState,java.util.Collections.emptySet());
+        expect(activeState.isEmpty(),"no state for disappeared notifications");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }

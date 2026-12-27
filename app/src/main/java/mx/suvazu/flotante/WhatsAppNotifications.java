@@ -9,7 +9,7 @@ import android.service.notification.StatusBarNotification;
 import java.util.*;
 
 /** Counts are available with notification permission; message previews are explicitly opt-in.
- * Only explicitly enabled favorite history may be saved by OverlayService; this listener does not write messages to disk. */
+ * Only currently available notification previews are held in memory; this listener does not write messages to disk. */
 public class WhatsAppNotifications extends NotificationListenerService {
     public static final String WA="com.whatsapp",WB="com.whatsapp.w4b";
     public static final String PREVIEW="messagePreview";
@@ -37,6 +37,10 @@ public class WhatsAppNotifications extends NotificationListenerService {
             revision=posted+":"+title.hashCode()+":"+body.hashCode();
             messageRevision=ChatMessage.signature(messages,body+":"+posted);
         }
+        // After the notice ends only the temporarily displayed recipient is needed to hand off a draft.
+        Conversation withoutPreview(){
+            return new Conversation(id,key,pkg,title,"",summary,posted,null,null,null,Collections.emptyList(),peerPhone);
+        }
         boolean canReply(){return !summary&&reply!=null&&input!=null;}
         String app(){return WA.equals(pkg)?"WA":"WB";}
     }
@@ -59,7 +63,7 @@ public class WhatsAppNotifications extends NotificationListenerService {
         if(id!=null)for(Conversation n:snapshot(c))if(id.equals(n.id))return n;
         return null;
     }
-    private static void clearPreview(){conversations=Collections.emptyList();if(instance!=null)instance.details.clear();}
+    private static void clearPreview(){conversations=Collections.emptyList();if(instance!=null)instance.details.clear();OverlayService.onNoticeSnapshot(conversations);}
     public static void maintain(Context c,boolean force){
         long now=SystemClock.elapsedRealtime();
         if(!permitted(c)){waCount=wbCount=0;clearPreview();wasAllowed=false;return;}
@@ -210,7 +214,7 @@ public class WhatsAppNotifications extends NotificationListenerService {
         ArrayList<Conversation> ordered=new ArrayList<>();
         for(Conversation previous:conversations){Conversation c=next.remove(previous.id);if(c!=null)ordered.add(c);}
         ordered.addAll(next.values());conversations=Collections.unmodifiableList(ordered);
-        OverlayService.captureAvailable(conversations);
+        OverlayService.onNoticeSnapshot(conversations);
     }
     @Override public void onListenerConnected(){super.onListenerConnected();instance=this;connected=true;readError=false;refresh();}
     @Override public void onListenerDisconnected(){

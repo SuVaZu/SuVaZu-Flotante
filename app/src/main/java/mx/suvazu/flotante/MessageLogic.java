@@ -15,6 +15,12 @@ final class MessageLogic {
     static boolean sameConversation(String id,String key,String title,String otherId,String otherKey,String otherTitle){
         return sameRecipient(id,key,title,otherId,otherKey,otherTitle)||(id!=null&&id.contains("|shortcut:")&&id.equals(otherId));
     }
+    static boolean legacyChatPreference(String key){
+        return key.startsWith("chatArchive.")||key.equals("pinnedChats")||key.equals("chatHistoryEnabled")
+            ||key.equals("deletedNoticeMessages")||key.equals("deletedPendingEchoes")||key.equals("closedNotices");
+    }
+    /** Notification scope only: no archived or inactive entries survive a snapshot. */
+    static <T> void retainActive(java.util.Map<String,T> state,java.util.Set<String> active){state.keySet().retainAll(active);}
     static boolean timeShortcut(boolean showing,boolean running,boolean alert){return showing||running||alert;}
     static String[] defaults(){return new String[]{"Confirmado.","Voy en camino.","Pedido recolectado.","He llegado."};}
 }

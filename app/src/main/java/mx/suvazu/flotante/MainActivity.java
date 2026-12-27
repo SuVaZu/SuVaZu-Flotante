@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        PersonalSpaceData.removeLegacyChatStorage(this);
         getWindow().setStatusBarColor(BACKGROUND);getWindow().setNavigationBarColor(BACKGROUND);
         getWindow().getDecorView().setSystemUiVisibility(0);
         if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
@@ -122,12 +123,12 @@ public class MainActivity extends Activity {
         root.addView(permissions,permP);
         LinearLayout replies=cardRow();
         TextView replyGlyph=text("▤",25,GOLD,true);replyGlyph.setGravity(Gravity.CENTER);replies.addView(replyGlyph,new LinearLayout.LayoutParams(dp(47),dp(54)));
-        LinearLayout replyWords=new LinearLayout(this);replyWords.setOrientation(LinearLayout.VERTICAL);replyWords.addView(text("Mi espacio",18,WHITE,true));replyWords.addView(text("Respuestas, favoritos, notas e historial",13,MUTED,false));
+        LinearLayout replyWords=new LinearLayout(this);replyWords.setOrientation(LinearLayout.VERTICAL);replyWords.addView(text("Mi espacio",18,WHITE,true));replyWords.addView(text("Respuestas rápidas, notas y calculadora",13,MUTED,false));
         replies.addView(replyWords,new LinearLayout.LayoutParams(0,-2,1));replies.addView(text("›",27,MUTED,true),new LinearLayout.LayoutParams(dp(24),-2));
         replies.setOnClickListener(v->startActivity(new Intent(this,MySpaceActivity.class)));
         LinearLayout.LayoutParams replyP=new LinearLayout.LayoutParams(-1,-2);replyP.topMargin=dp(12);root.addView(replies,replyP);
         View spacer=new View(this);root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        TextView version=text("Versión 2.1",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
+        TextView version=text("Versión 2.2",12,MUTED,false);version.setGravity(Gravity.CENTER);version.setPadding(0,dp(22),0,0);
         root.addView(version,new LinearLayout.LayoutParams(-1,-2));
     }
     private void renderPermissions(){
@@ -146,7 +147,7 @@ public class MainActivity extends Activity {
         android.widget.CheckBox preview=new android.widget.CheckBox(this);preview.setText("Ver mensajes y responder");preview.setTextColor(WHITE);
         preview.setButtonTintList(ColorStateList.valueOf(GREEN));preview.setChecked(WhatsAppNotifications.previewEnabled(this));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(16);root.addView(preview,p);
-        TextView info=text("Lee las vistas previas disponibles de WA/WB solo mientras el flotante esté activo y desbloqueado. El historial local de favoritos se activa por separado en Ajustes.",13,MUTED,false);root.addView(info);
+        TextView info=text("Lee y responde desde los avisos activos de WA/WB. FLAY no guarda conversaciones.",13,MUTED,false);root.addView(info);
         preview.setOnCheckedChangeListener((v,on)->{
             getSharedPreferences("flotante",MODE_PRIVATE).edit().putBoolean(WhatsAppNotifications.PREVIEW,on).apply();
             WhatsAppNotifications.maintain(this,true);

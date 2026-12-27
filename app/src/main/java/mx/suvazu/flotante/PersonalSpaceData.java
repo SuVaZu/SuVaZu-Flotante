@@ -7,17 +7,19 @@ import android.content.SharedPreferences;
 final class PersonalSpaceData {
     private static PersonalSpaceData instance;
     final NotesStore notes;
-    final PinStore pins;
-    final ChatArchive archive;
-    final DeletedMessages deletedMessages;
     final CalculationHistory history;
     private PersonalSpaceData(Context context){
         SharedPreferences prefs=context.getApplicationContext().getSharedPreferences("flotante",Context.MODE_PRIVATE);
         notes=new NotesStore(prefs);
-        pins=new PinStore(prefs);
-        deletedMessages=new DeletedMessages(prefs);
-        archive=new ChatArchive(prefs);
+        removeLegacyChatStorage(context);
         history=new CalculationHistory(prefs);
+    }
+    /** Remove only retired WA/WB storage. Keep notes, replies, app shortcuts and calculator history. */
+    static void removeLegacyChatStorage(Context context){
+        SharedPreferences prefs=context.getApplicationContext().getSharedPreferences("flotante",Context.MODE_PRIVATE);
+        SharedPreferences.Editor editor=prefs.edit();boolean changed=false;
+        for(String key:prefs.getAll().keySet())if(MessageLogic.legacyChatPreference(key)){editor.remove(key);changed=true;}
+        if(changed)editor.apply();
     }
     static PersonalSpaceData get(Context context){
         if(instance==null)instance=new PersonalSpaceData(context);
