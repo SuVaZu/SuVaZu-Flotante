@@ -1,3 +1,10 @@
+# FLAY 2.0 — Estabilidad
+
+- Reconcilia respuestas entregadas a WhatsApp con los ecos de las notificaciones, conservando mensajes entrantes identificados y las repeticiones distinguibles. Si Android omite identidad y tiempo fiables no se puede garantizar una deduplicación perfecta.
+- Borrado local por identificadores y aliases: también reconoce ecos posteriores de respuestas borradas. Los mensajes de WhatsApp no se modifican.
+- Conserva el borrador mientras siga activa una sesión desbloqueada. Si el aviso deja de permitir responder, el botón dorado continúa en WA/WB: con número internacional conocido abre el mensaje preparado; si falta, copia el texto y abre la aplicación para elegir el chat. El envío se confirma en WhatsApp.
+- Menos actualizaciones del panel cuando está inactivo. Conserva las herramientas y el diseño de la versión sencilla.
+
 # FLAY 1.9 — Tu plataforma de trabajo
 
 - Menú amplio (aproximadamente media altura de la pantalla), con herramientas y columna independiente de apps seleccionadas si hay alguna. Ajustes permite elegir y ordenar los accesos; se conservan las selecciones previas.

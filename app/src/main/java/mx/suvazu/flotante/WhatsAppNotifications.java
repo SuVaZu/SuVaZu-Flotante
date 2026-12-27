@@ -123,6 +123,7 @@ public class WhatsAppNotifications extends NotificationListenerService {
         String selfName=string(b.get(Notification.EXTRA_SELF_DISPLAY_NAME)),selfIdentity="";
         if(Build.VERSION.SDK_INT>=28){Object o=b.get(Notification.EXTRA_MESSAGING_PERSON);if(o instanceof Person){Person self=(Person)o;selfName=string(self.getName());selfIdentity=personIdentity(self);}}
         boolean selfKnown=!selfName.isEmpty()||!selfIdentity.isEmpty();
+        boolean messagingStyle=string(b.get("android.template")).contains("MessagingStyle")||selfKnown;
         String incomingName="",peerPhone="";HashSet<String> phones=new HashSet<>();
         HashMap<String,Integer> occurrences=new HashMap<>();
         if(raw!=null&&!summary){
@@ -135,19 +136,20 @@ public class WhatsAppNotifications extends NotificationListenerService {
                 boolean hasSender=!sender.isEmpty();
                 if(Build.VERSION.SDK_INT>=28){Object person=m.get("sender_person");if(person instanceof Person){
                     Person who=(Person)person;hasSender=true;String name=string(who.getName());if(!name.isEmpty())sender=name;identity=personIdentity(who);
-                    String uri=who.getUri();if(uri!=null&&uri.startsWith("tel:"))phone=ReplyLogic.phone(uri.substring(4));
+                    String uri=who.getUri();if(uri!=null&&uri.startsWith("tel:"))phone=ReplyLogic.explicitInternationalPhone(uri.substring(4));
                 }}
                 boolean sameSelf=!identity.isEmpty()&&identity.equals(selfIdentity);
                 boolean ambiguousSelf=!selfName.isEmpty()&&selfName.equalsIgnoreCase(sender)&&!sameSelf;
-                int direction=ChatMessage.direction(hasSender,selfKnown,sameSelf,ambiguousSelf,!sender.isEmpty());
+                int direction=ChatMessage.structuredDirection(messagingStyle,hasSender,selfKnown,sameSelf,ambiguousSelf,!sender.isEmpty());
                 if(direction==ChatMessage.IN){incomingName=bounded(sender,120);if(!phone.isEmpty())phones.add(phone);}
                 long time=m.getLong("time",s.getPostTime());if(time<=0)time=s.getPostTime();
                 text=bounded(text,4000);
                 String identityForId=!identity.isEmpty()?identity:sender;
-                String base=ChatMessage.messageId(time,identityForId,text,direction,0);
+                String eventSender=!hasSender?"self":identityForId;
+                String base=ChatMessage.eventId(time,eventSender,text,0);
                 int occurrence=occurrences.getOrDefault(base,0);occurrences.put(base,occurrence+1);
                 String id=ChatMessage.messageId(time,identityForId,text,direction,occurrence);
-                messages.add(new ChatMessage(id,bounded(sender,120),text,time,direction,false));
+                messages.add(new ChatMessage(id,bounded(sender,120),text,time,direction,false,ChatMessage.eventId(time,eventSender,text,occurrence)));
             }
         }
         if(!summary&&messages.isEmpty()){
@@ -161,7 +163,7 @@ public class WhatsAppNotifications extends NotificationListenerService {
             boolean generic=title.equals("WhatsApp")||title.equals("WhatsApp Business");
             if(!b.getBoolean("android.isGroupConversation",false)&&(ownLabel||generic)&&!incomingName.isEmpty())title=incomingName;
             else if(ownLabel&&!b.getBoolean("android.isGroupConversation",false))title="Conversación";
-            peerPhone=ReplyLogic.phone(title);
+            peerPhone=b.getBoolean("android.isGroupConversation",false)?"":ReplyLogic.explicitInternationalPhone(title);
             if(peerPhone.isEmpty()&&b.containsKey("android.isGroupConversation")&&!b.getBoolean("android.isGroupConversation")&&phones.size()==1)peerPhone=phones.iterator().next();
             for(ChatMessage m:messages){if(body.length()>0)body.append("\n\n");body.append(m.label()).append(": ").append(m.text);}
         }

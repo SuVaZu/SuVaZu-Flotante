@@ -2,29 +2,63 @@ package mx.suvazu.flotante;
 import android.content.SharedPreferences;
 import java.util.*;
 import org.json.*;
-/** Bounded, local tombstones for notification messages, no plaintext previews stored here. */
+/** Bounded, local tombstones; no plaintext previews stored here. */
 final class DeletedMessages {
-    private static final int MAX=12000;
+    private static final int MAX=12000,MAX_PENDING=500;
     private final SharedPreferences prefs;
     private final LinkedHashMap<String,Long> keys=new LinkedHashMap<>();
+    private final ArrayList<Pending> pending=new ArrayList<>();
+    private static final class Pending{final String hash;final long time;Pending(String h,long t){hash=h;time=t;}}
     DeletedMessages(SharedPreferences p){prefs=p;
         try{JSONArray a=new JSONArray(p.getString("deletedNoticeMessages","[]"));for(int i=0;i<a.length();i++){
             JSONArray row=a.getJSONArray(i);keys.put(row.getString(0),row.getLong(1));
         }}catch(JSONException ignored){}
+        try{JSONArray a=new JSONArray(p.getString("deletedPendingEchoes","[]"));for(int i=0;i<a.length();i++){
+            JSONArray row=a.getJSONArray(i);pending.add(new Pending(row.getString(0),row.getLong(1)));
+        }}catch(JSONException ignored){}
     }
     private String id(String scope,ChatMessage m){return ChatMessage.digest(scope+"|id|"+m.id);}
     private String stable(String scope,ChatMessage m){return ChatMessage.deletionFingerprint(scope,m);}
+    private String event(String scope,ChatMessage m){return ChatMessage.digest(scope+"|event|"+m.eventKey);}
     private String echo(String scope,String text){return ChatMessage.digest(scope+"|outgoing|"+text);}
     boolean hidden(String scope,ChatMessage m){
-        if(scope==null||scope.isEmpty())return false;
-        if(keys.containsKey(id(scope,m))||keys.containsKey(stable(scope,m)))return true;
-        Long sent=keys.get(echo(scope,m.text));return sent!=null&&m.direction==ChatMessage.OUT&&!m.handedOff&&Math.abs(m.time-sent)<=120000;
+        return scope!=null&&!scope.isEmpty()&&(keys.containsKey(id(scope,m))||keys.containsKey(stable(scope,m))||!m.eventKey.isEmpty()&&keys.containsKey(event(scope,m)));
+    }
+    private void mark(String scope,ChatMessage m){
+        keys.put(id(scope,m),m.time);
+        if(m.eventKey.isEmpty())keys.put(stable(scope,m),m.time);else keys.put(event(scope,m),m.time);
+    }
+    void learnEchoes(String scope,Collection<ChatMessage> messages){
+        if(scope==null||scope.isEmpty())return;boolean changed=false;
+        ArrayList<ChatMessage> candidates=new ArrayList<>(messages);
+        candidates.sort(Comparator.comparingInt(m->m.direction==ChatMessage.OUT?0:1));
+        for(ChatMessage m:candidates){
+            if(m.handedOff||hidden(scope,m))continue;
+            String h=echo(scope,m.text);Pending best=null;
+            for(Pending p:pending)if(p.hash.equals(h)&&ChatMessage.echoTime(p.time,m)&&(best==null||Math.abs(p.time-m.time)<Math.abs(best.time-m.time)))best=p;
+            if(best!=null){mark(scope,m);pending.remove(best);changed=true;continue;}
+            Long legacy=keys.get(h);if(legacy!=null&&ChatMessage.echoTime(legacy,m)){mark(scope,m);keys.remove(h);changed=true;}
+        }
+        if(changed)save();
     }
     void hide(String scope,Collection<ChatMessage> messages){
-        if(scope==null||scope.isEmpty())return;
-        for(ChatMessage m:messages){keys.put(id(scope,m),m.time);keys.put(stable(scope,m),m.time);if(m.handedOff)keys.put(echo(scope,m.text),m.time);}
+        if(scope==null||scope.isEmpty()||messages.isEmpty())return;
+        for(MessageMerge.Group g:MessageMerge.groups(messages)){
+            for(ChatMessage m:g.members.values())mark(scope,m);
+            if(g.display.handedOff&&g.members.size()==1){
+                String h=echo(scope,g.display.text);long time=g.display.time;
+                boolean exists=false;for(Pending p:pending)if(p.hash.equals(h)&&p.time==time){exists=true;break;}
+                if(!exists)pending.add(new Pending(h,time));
+            }
+        }
+        save();
+    }
+    private void save(){
         while(keys.size()>MAX)keys.remove(keys.keySet().iterator().next());
-        JSONArray a=new JSONArray();for(Map.Entry<String,Long> e:keys.entrySet())a.put(new JSONArray().put(e.getKey()).put(e.getValue()));
-        prefs.edit().putString("deletedNoticeMessages",a.toString()).apply();
+        while(pending.size()>MAX_PENDING)pending.remove(0);
+        JSONArray a=new JSONArray(),b=new JSONArray();
+        for(Map.Entry<String,Long> e:keys.entrySet())a.put(new JSONArray().put(e.getKey()).put(e.getValue()));
+        for(Pending p:pending)b.put(new JSONArray().put(p.hash).put(p.time));
+        prefs.edit().putString("deletedNoticeMessages",a.toString()).putString("deletedPendingEchoes",b.toString()).apply();
     }
 }

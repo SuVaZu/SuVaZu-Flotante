@@ -25,6 +25,7 @@ final class ReplyLogic {
         String n=raw.replaceAll("[^0-9]","");
         return n.matches("[1-9][0-9]{6,14}")?n:"";
     }
+    static String explicitInternationalPhone(String raw){return raw!=null&&raw.trim().startsWith("+")?phone(raw.trim()):"";}
     static String initials(String name){
         String[] parts=name.trim().split("\\s+");
         if(parts.length==0||parts[0].isEmpty())return "•";

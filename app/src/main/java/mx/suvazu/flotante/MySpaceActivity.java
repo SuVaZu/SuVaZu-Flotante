@@ -235,16 +235,24 @@ public final class MySpaceActivity extends Activity {
         screen(pin.alias,"Historial local · "+pin.app());
         if(!WhatsAppNotifications.unlocked(this)){empty("Desbloquea el dispositivo para consultar el historial.");return;}
         wide(root,"Borrar historial",RED,0xFFFFC6C6,()->confirm("Borrar historial local","Solo se borrarán los mensajes de FLAY, no los de WhatsApp.",()->{
-            WhatsAppNotifications.Conversation live=data.pins.live(this,pin);data.archive.clear(pin.id,live==null?Collections.emptyList():live.messages);render();
+            WhatsAppNotifications.Conversation live=data.pins.live(this,pin);
+            List<ChatMessage> raw=data.archive.visible(pin.id,live==null?Collections.emptyList():live.messages);
+            data.deletedMessages.hide("favorite:"+pin.id,raw);data.archive.clear(pin.id,raw);render();
         }));
-        List<ChatMessage> messages=data.archive.visible(pin.id,Collections.emptyList());
+        List<MessageMerge.Group> groups=MessageMerge.groups(data.archive.visible(pin.id,Collections.emptyList()));
+        List<ChatMessage> messages=new ArrayList<>();
+        Map<String,List<ChatMessage>> aliases=new HashMap<>();
+        for(MessageMerge.Group g:groups){
+            boolean hidden=false;for(ChatMessage m:g.members.values())if(data.deletedMessages.hidden("favorite:"+pin.id,m)){hidden=true;break;}
+            if(!hidden){messages.add(g.display);aliases.put(g.display.id,new ArrayList<>(g.members.values()));}
+        }
         if(messages.isEmpty()){empty("No hay mensajes guardados. El historial no incluye conversaciones antiguas de WhatsApp.");return;}
         int start=Math.max(0,messages.size()-visibleLimit);
         if(start>0)wide(root,"Ver mensajes anteriores",CARD,WHITE,()->{visibleLimit+=40;render();});
         for(ChatMessage m:messages.subList(start,messages.size())){
             LinearLayout c=card();boolean outgoing=m.direction==ChatMessage.OUT;
             c.setBackground(bg(outgoing?TEAL:CARD,15));c.addView(text(m.label(),14,outgoing?GREEN:GOLD,true));c.addView(text(m.text,17,WHITE,false));c.addView(text(date.format(new Date(m.time))+(m.handedOff?" · Solicitud de envío":""),12,MUTED,false));
-            LinearLayout r=row();c.addView(r);action(r,"Copiar",FIELD,WHITE,()->copy(m.text));action(r,"Eliminar",FIELD,0xFFFFC6C6,()->{data.archive.hide(pin.id,m);render();});
+            LinearLayout r=row();c.addView(r);action(r,"Copiar",FIELD,WHITE,()->copy(m.text));action(r,"Eliminar",FIELD,0xFFFFC6C6,()->{List<ChatMessage> all=aliases.get(m.id);data.deletedMessages.hide("favorite:"+pin.id,all);data.archive.hideAll(pin.id,all);render();});
         }
     }
 }

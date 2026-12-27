@@ -167,6 +167,19 @@ public class PanelLogicTest {
         expect(ChatMessage.replyEcho(pending,remote),"dedup locally handed-off reply echo");
         expect(!ChatMessage.replyEcho(pending,new ChatMessage("incoming","Ana","Hola",1500,ChatMessage.IN,false)),"never deduplicate incoming as own reply");
         expect(!ChatMessage.signature(java.util.Collections.singletonList(pending),"").equals(ChatMessage.signature(java.util.Collections.singletonList(remote),"")),"new notification signature");
+        expect(ChatMessage.structuredDirection(true,false,false,false,false,false)==ChatMessage.OUT,"structured self without self-name");
+        ChatMessage unknownEcho=new ChatMessage("unknown","","Hola",1501,ChatMessage.UNKNOWN,false);
+        ChatMessage inboundSame=new ChatMessage("in","Ana","Hola",1510,ChatMessage.IN,false);
+        java.util.List<MessageMerge.Group> merged=MessageMerge.groups(java.util.Arrays.asList(pending,unknownEcho,inboundSame));
+        expect(merged.size()==2&&merged.get(0).members.size()==2&&merged.get(0).display.direction==ChatMessage.OUT,"near anonymous echo reconciled, real inbound kept");
+        ChatMessage own2=new ChatMessage("local2","Tú","Hola",8000,ChatMessage.OUT,true);
+        ChatMessage echo2=new ChatMessage("out2","","Hola",8002,ChatMessage.OUT,false);
+        expect(MessageMerge.groups(java.util.Arrays.asList(pending,remote,own2,echo2,inboundSame)).size()==3,"one-to-one echoed repeated messages");
+        ChatMessage ev1=new ChatMessage("ev1","Ana","Hola",9000,ChatMessage.UNKNOWN,false,"event");
+        ChatMessage ev2=new ChatMessage("ev2","Ana","Hola",9000,ChatMessage.IN,false,"event");
+        expect(MessageMerge.groups(java.util.Arrays.asList(ev1,ev2)).get(0).display.direction==ChatMessage.IN,"structured direction refinement");
+        expect(!ChatMessage.replyEcho(pending,new ChatMessage("late","","Hola",15000,ChatMessage.UNKNOWN,false)),"distant ambiguous sender retained");
+        expect(ReplyLogic.explicitInternationalPhone("+52 123 456 7890").equals("521234567890")&&ReplyLogic.explicitInternationalPhone("1234567890").isEmpty(),"only explicit international number");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }

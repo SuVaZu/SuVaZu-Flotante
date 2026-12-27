@@ -9,11 +9,13 @@ final class PersonalSpaceData {
     final NotesStore notes;
     final PinStore pins;
     final ChatArchive archive;
+    final DeletedMessages deletedMessages;
     final CalculationHistory history;
     private PersonalSpaceData(Context context){
         SharedPreferences prefs=context.getApplicationContext().getSharedPreferences("flotante",Context.MODE_PRIVATE);
         notes=new NotesStore(prefs);
         pins=new PinStore(prefs);
+        deletedMessages=new DeletedMessages(prefs);
         archive=new ChatArchive(prefs);
         history=new CalculationHistory(prefs);
     }

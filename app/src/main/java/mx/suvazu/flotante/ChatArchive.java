@@ -29,7 +29,7 @@ final class ChatArchive {
         try{
             JSONObject j=new JSONObject(prefs.getString(PREFIX+favorite,"{}"));l.clearedAt=j.optLong("clearedAt");
             JSONArray entries=j.optJSONArray("messages");if(entries!=null)for(int i=0;i<entries.length();i++){
-                JSONObject m=entries.getJSONObject(i);ChatMessage c=new ChatMessage(m.getString("id"),m.optString("sender"),m.getString("text"),m.getLong("time"),m.getInt("direction"),m.optBoolean("handedOff"));l.records.put(c.id,c);
+                JSONObject m=entries.getJSONObject(i);ChatMessage c=new ChatMessage(m.getString("id"),m.optString("sender"),m.getString("text"),m.getLong("time"),m.getInt("direction"),m.optBoolean("handedOff"),m.optString("eventKey"));l.records.put(c.id,c);
             }
             JSONArray hidden=j.optJSONArray("hidden");if(hidden!=null)for(int i=0;i<hidden.length();i++)l.hidden.add(hidden.getString(i));
             JSONArray removed=j.optJSONArray("removedReplies");if(removed!=null)for(int i=0;i<removed.length();i++){JSONObject m=removed.getJSONObject(i);l.removedReplies.add(new RemovedReply(m.getString("hash"),m.getLong("time")));}
@@ -39,7 +39,7 @@ final class ChatArchive {
     private void save(String favorite,Log l){
         try{
             JSONArray entries=new JSONArray(),hidden=new JSONArray(),removed=new JSONArray();
-            for(ChatMessage c:l.records.values())entries.put(new JSONObject().put("id",c.id).put("sender",c.sender).put("text",c.text).put("time",c.time).put("direction",c.direction).put("handedOff",c.handedOff));
+            for(ChatMessage c:l.records.values())entries.put(new JSONObject().put("id",c.id).put("sender",c.sender).put("text",c.text).put("time",c.time).put("direction",c.direction).put("handedOff",c.handedOff).put("eventKey",c.eventKey));
             for(String id:l.hidden)hidden.put(id);
             for(RemovedReply r:l.removedReplies)removed.put(new JSONObject().put("hash",r.hash).put("time",r.time));
             prefs.edit().putString(PREFIX+favorite,new JSONObject().put("clearedAt",l.clearedAt).put("messages",entries).put("hidden",hidden).put("removedReplies",removed).toString()).apply();
@@ -47,9 +47,9 @@ final class ChatArchive {
     }
     private boolean rejected(Log l,ChatMessage m){
         if(l.hidden.contains(m.id)||m.time<=l.clearedAt)return true;
-        if(m.direction==ChatMessage.OUT&&!m.handedOff){
+        if(!m.handedOff){
             String hash=ChatMessage.digest(m.text);
-            for(RemovedReply r:l.removedReplies)if(r.hash.equals(hash)&&Math.abs(r.time-m.time)<=120000)return true;
+            for(RemovedReply r:l.removedReplies)if(r.hash.equals(hash)&&ChatMessage.echoTime(r.time,m))return true;
         }
         return false;
     }
@@ -58,8 +58,6 @@ final class ChatArchive {
         Log l=log(favorite);boolean changed=false;
         for(ChatMessage m:messages){
             if(rejected(l,m)||l.records.containsKey(m.id))continue;
-            Iterator<ChatMessage> it=l.records.values().iterator();
-            while(it.hasNext()){ChatMessage old=it.next();if(ChatMessage.replyEcho(old,m)){it.remove();break;}}
             l.records.put(m.id,m);changed=true;
         }
         if(changed)save(favorite,l);
@@ -72,15 +70,12 @@ final class ChatArchive {
     List<ChatMessage> visible(String favorite,Collection<ChatMessage> current){
         Log l=log(favorite);LinkedHashMap<String,ChatMessage> copy=new LinkedHashMap<>(l.records);
         for(ChatMessage m:current)if(!rejected(l,m)){
-            // Avoid a duplicate pending reply even when history recording was disabled meanwhile.
-            copy.values().removeIf(old->ChatMessage.replyEcho(old,m));
             copy.put(m.id,m);
         }
         ArrayList<ChatMessage> out=new ArrayList<>(copy.values());out.sort(Comparator.comparingLong(m->m.time));return out;
     }
-    void hide(String favorite,ChatMessage m){
-        Log l=log(favorite);l.records.remove(m.id);l.hidden.add(m.id);
-        if(m.handedOff)l.removedReplies.add(new RemovedReply(ChatMessage.digest(m.text),m.time));save(favorite,l);
+    void hideAll(String favorite,Collection<ChatMessage> messages){
+        Log l=log(favorite);for(ChatMessage m:messages){l.records.remove(m.id);l.hidden.add(m.id);}save(favorite,l);
     }
     void clear(String favorite,Collection<ChatMessage> current){
         Log l=log(favorite);
