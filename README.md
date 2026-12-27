@@ -1,9 +1,11 @@
-# FLAY 2.2 — Versión sencilla: respuestas rápidas y avisos activos
+# FLAY 2.3 Normal — Historial de mensajes
 
-- Se retiran los favoritos, anclajes e historial local de conversaciones WA/WB. En instalaciones compatibles, se eliminan únicamente las preferencias de esas funciones de versiones anteriores. No se modifica el historial de WhatsApp.
-- Únicamente aparecen accesos de avisos activos. Se muestran los mensajes expuestos por el aviso actual; los borradores y las solicitudes de envío asociadas se mantienen temporalmente en RAM, no en disco. Al desaparecer el aviso desaparecen su acceso y sus mensajes.
-- Si la ventana estaba abierta, queda temporalmente el compositor con su borrador y la opción de continuar en WhatsApp, sin mensajes antiguos. Al cerrarla o minimizarla sin aviso se descarta. Bloquear el dispositivo o retirar permisos cierra la vista.
-- Se mantienen las 10 respuestas rápidas, los atajos de copiar y guardar una nota de forma expresa, y el resto de herramientas (incluido el historial de calculadora y los accesos directos de aplicaciones).
+- Base exclusiva: código 2.1, sin cambios de 2.2.
+- Historial en Ajustes y Mi espacio: avisos de WA/WB, respuestas solicitadas desde FLAY, filtro de respuesta y borrado local individual o completo.
+- El registro ampliado es voluntario: activar Guardar historial local. Se conservan registros de favoritos previos sin exigir seleccionarlos.
+- Se mantienen selección múltiple, copiar, eliminar, mandar a nota, respuestas rápidas y demás herramientas. Solo hay respuesta directa si Android proporciona una acción de respuesta válida.
+- Si no hay identidad estable o teléfono visible, las nuevas sesiones de notificación se registran por separado; nunca se vincula por nombre solamente. Respuesta registrada significa solicitud de envío, no entrega confirmada.
+- Solo almacena vistas previas con permiso, panel activo y dispositivo desbloqueado. No importa chats antiguos ni confirma respuestas dadas fuera de FLAY.
 
 # FLAY 2.1 — Corrección de ecos de respuesta
 

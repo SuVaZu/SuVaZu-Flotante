@@ -25,11 +25,13 @@ import java.util.*;
 /** Manage the same local data as the floating panel, without starting its service. */
 public final class MySpaceActivity extends Activity {
     private static final int BG=0xFF18232D,CARD=0xFF293946,FIELD=0xFF101C25,WHITE=0xFFF5F7F9,MUTED=0xFFB4C3CE,GOLD=0xFFFFD36B,GREEN=0xFF90E0AA,TEAL=0xFF285747,RED=0xFF583942;
-    private static final int HOME=0,NOTES=1,NOTE=2,CALCULATIONS=4;
+    private static final int HOME=0,NOTES=1,NOTE=2,FAVORITES=3,CALCULATIONS=4,CHAT=5;
     private PersonalSpaceData data;
     private ReplyLibrary library;
     private LinearLayout root;
     private int page=HOME,noteIndex=0,visibleLimit=40;
+    private String selectedPin="";
+    private int messageHistoryFilter;
     private final SimpleDateFormat date=new SimpleDateFormat("dd/MM · HH:mm",Locale.getDefault());
 
     @Override public void onCreate(Bundle state){
@@ -38,25 +40,27 @@ public final class MySpaceActivity extends Activity {
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
         if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
-        if(state!=null){page=state.getInt("page",HOME);noteIndex=state.getInt("note",0);if(page!=HOME&&page!=NOTES&&page!=NOTE&&page!=CALCULATIONS)page=HOME;visibleLimit=state.getInt("limit",40);}
+        if(state!=null){page=state.getInt("page",HOME);noteIndex=state.getInt("note",0);selectedPin=state.getString("pin","");visibleLimit=state.getInt("limit",40);}
     }
     @Override protected void onResume(){super.onResume();OverlayService.beginManagement(this);render();}
     @Override protected void onPause(){OverlayService.endManagement(this);super.onPause();}
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putInt("page",page);out.putInt("note",noteIndex);out.putInt("limit",visibleLimit);
+        super.onSaveInstanceState(out);out.putInt("page",page);out.putInt("note",noteIndex);out.putString("pin",selectedPin);out.putInt("limit",visibleLimit);
     }
     @Override public void onBackPressed(){back();}
     private void back(){
         if(page==HOME){finish();return;}
         hideKeyboard();
-        go(page==NOTE?NOTES:HOME);
+        go(page==NOTE?NOTES:page==CHAT?FAVORITES:HOME);
     }
     private void go(int destination){page=destination;visibleLimit=40;render();}
     private void render(){
         switch(page){
             case NOTES:showNotes();break;
             case NOTE:showNote();break;
+            case FAVORITES:showFavorites();break;
             case CALCULATIONS:showCalculations();break;
+            case CHAT:showChat();break;
             default:showHome();break;
         }
     }
@@ -116,6 +120,7 @@ public final class MySpaceActivity extends Activity {
     private void showHome(){
         screen("Mi espacio","");
         link("▤","Respuestas rápidas",library.load().size()+" guardadas · texto y archivos",()->startActivity(new Intent(this,ReplyLibraryActivity.class)));
+        link("≡","Historial de mensajes",data.historyEntries(0).size()+" conversaciones",()->go(FAVORITES));
         int total=0;for(NotesStore.Note n:data.notes.notes)if(NoteLogic.hasText(n.text))total++;
         link("✎","Notas",total+" guardadas · "+data.notes.activeIndices().size()+" activas",()->go(NOTES));
         link("≡","Historial de calculadora",data.history.entries.size()+" operaciones",()->go(CALCULATIONS));
@@ -164,6 +169,35 @@ public final class MySpaceActivity extends Activity {
             hideKeyboard();int position=data.notes.notes.indexOf(n);if(position>=0){data.notes.index=position;data.notes.delete();}go(NOTES);
         }));
     }
+    private void showFavorites(){
+        screen("Historial de mensajes","");
+        if(!WhatsAppNotifications.unlocked(this)){empty("Desbloquea el dispositivo para consultar el historial.");return;}
+        CheckBox keep=new CheckBox(this);keep.setText("Guardar historial local");keep.setTextColor(WHITE);keep.setButtonTintList(ColorStateList.valueOf(GREEN));
+        keep.setChecked(data.archive.enabled());root.addView(keep);root.addView(text("Registra avisos de WA/WB y respuestas de FLAY mientras el flotante esté activo y desbloqueado.",13,MUTED,false));
+        keep.setOnCheckedChangeListener((v,on)->{
+            getSharedPreferences("flotante",MODE_PRIVATE).edit().putBoolean(ChatArchive.ENABLED,on).apply();
+            if(on)OverlayService.captureAvailable(WhatsAppNotifications.snapshot(this));render();
+        });
+        LinearLayout filters=row();root.addView(filters);String[] labels={"Todos","Sin respuesta","Respondidos"};
+        for(int i=0;i<labels.length;i++){final int f=i;action(filters,labels[i],messageHistoryFilter==i?TEAL:FIELD,WHITE,()->{messageHistoryFilter=f;render();});}
+        wide(root,"Borrar todo el historial",RED,0xFFFFC6C6,()->confirm("Borrar historial local","Solo se borrarán los mensajes de FLAY.",()->{data.clearHistory(this);render();}));
+        List<PinStore.Pin> entries=data.historyEntries(messageHistoryFilter);
+        if(entries.isEmpty()){empty("Todavía no hay mensajes registrados.");return;}
+        for(PinStore.Pin pin:entries){
+            LinearLayout c=card();List<ChatMessage> messages=data.savedMessages(pin);ChatMessage last=messages.get(messages.size()-1);
+            c.addView(text(pin.label(),18,WHITE,true));
+            TextView preview=text(last.text,15,WHITE,false);preview.setMaxLines(2);c.addView(preview);
+            boolean replied=MessageLogic.historyResponded(messages);
+            c.addView(text(date.format(new Date(last.time))+" · "+(replied?"Respuesta registrada":"Sin respuesta registrada"),12,replied?GREEN:MUTED,false));
+            LinearLayout r=row();c.addView(r);
+            action(r,"Historial",FIELD,WHITE,()->{selectedPin=pin.id;go(CHAT);});
+            action(r,"Abrir chat",FIELD,WHITE,()->{
+                WhatsAppNotifications.Conversation live=data.pins.live(this,pin);
+                if(live!=null&&WhatsAppNotifications.open(this,live))return;
+                if(!PinStore.open(this,pin))toast("No hay aviso ni número disponible para abrir esta conversación.");
+            });
+        }
+    }
     private void showCalculations(){
         screen("Historial de calculadora",data.history.entries.size()+" operaciones guardadas");
         if(data.history.entries.isEmpty()){empty("Aún no hay operaciones.");return;}
@@ -174,5 +208,30 @@ public final class MySpaceActivity extends Activity {
             action(r,"Eliminar",FIELD,0xFFFFC6C6,()->{data.history.remove(e);render();});
         }
         if(visibleLimit<data.history.entries.size())wide(root,"Ver más operaciones",CARD,WHITE,()->{visibleLimit+=40;render();});
+    }
+    private void showChat(){
+        PinStore.Pin pin=data.pins.get(selectedPin);if(pin==null){go(FAVORITES);return;}
+        screen(pin.alias,"Historial local · "+pin.app());
+        if(!WhatsAppNotifications.unlocked(this)){empty("Desbloquea el dispositivo para consultar el historial.");return;}
+        wide(root,"Borrar historial",RED,0xFFFFC6C6,()->confirm("Borrar historial local","Solo se borrarán los mensajes de FLAY, no los de WhatsApp.",()->{
+            WhatsAppNotifications.Conversation live=data.pins.live(this,pin);
+            List<ChatMessage> raw=data.archive.visible(pin.id,live==null?Collections.emptyList():live.messages);
+            data.hideHistory(this,pin,raw);data.archive.clear(pin.id,raw);render();
+        }));
+        List<MessageMerge.Group> groups=MessageMerge.groups(data.archive.visible(pin.id,Collections.emptyList()));
+        List<ChatMessage> messages=new ArrayList<>();
+        Map<String,List<ChatMessage>> aliases=new HashMap<>();
+        for(MessageMerge.Group g:groups){
+            boolean hidden=false;for(ChatMessage m:g.members.values())if(data.deletedMessages.hidden("favorite:"+pin.id,m)){hidden=true;break;}
+            if(!hidden){messages.add(g.display);aliases.put(g.display.id,new ArrayList<>(g.members.values()));}
+        }
+        if(messages.isEmpty()){empty("No hay mensajes guardados. El historial no incluye conversaciones antiguas de WhatsApp.");return;}
+        int start=Math.max(0,messages.size()-visibleLimit);
+        if(start>0)wide(root,"Ver mensajes anteriores",CARD,WHITE,()->{visibleLimit+=40;render();});
+        for(ChatMessage m:messages.subList(start,messages.size())){
+            LinearLayout c=card();boolean outgoing=m.direction==ChatMessage.OUT;
+            c.setBackground(bg(outgoing?TEAL:CARD,15));c.addView(text(m.label(),14,outgoing?GREEN:GOLD,true));c.addView(text(m.text,17,WHITE,false));c.addView(text(date.format(new Date(m.time))+(m.handedOff?" · Solicitud de envío":""),12,MUTED,false));
+            LinearLayout r=row();c.addView(r);action(r,"Copiar",FIELD,WHITE,()->copy(m.text));action(r,"A nota",FIELD,GOLD,()->{data.notes.add();data.notes.update(data.notes.get(),m.text,true);toast("Guardado como nota");});action(r,"Eliminar",FIELD,0xFFFFC6C6,()->{List<ChatMessage> all=aliases.get(m.id);data.hideHistory(this,pin,all);data.archive.hideAll(pin.id,all);render();});
+        }
     }
 }

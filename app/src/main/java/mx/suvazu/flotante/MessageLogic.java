@@ -15,12 +15,19 @@ final class MessageLogic {
     static boolean sameConversation(String id,String key,String title,String otherId,String otherKey,String otherTitle){
         return sameRecipient(id,key,title,otherId,otherKey,otherTitle)||(id!=null&&id.contains("|shortcut:")&&id.equals(otherId));
     }
-    static boolean legacyChatPreference(String key){
-        return key.startsWith("chatArchive.")||key.equals("pinnedChats")||key.equals("chatHistoryEnabled")
-            ||key.equals("deletedNoticeMessages")||key.equals("deletedPendingEchoes")||key.equals("closedNotices");
+    // A reply is only counted when handed off from FLAY; outgoing messages
+    // observed from WhatsApp itself do not prove a FLAY reply.
+    static boolean historyResponded(java.util.List<ChatMessage> messages){
+        long received=Long.MIN_VALUE,replied=Long.MIN_VALUE;
+        for(ChatMessage m:messages){
+            if(m.direction!=ChatMessage.OUT)received=Math.max(received,m.time);
+            if(m.direction==ChatMessage.OUT&&m.handedOff)replied=Math.max(replied,m.time);
+        }
+        return replied!=Long.MIN_VALUE&&replied>=received;
     }
-    /** Notification scope only: no archived or inactive entries survive a snapshot. */
-    static <T> void retainActive(java.util.Map<String,T> state,java.util.Set<String> active){state.keySet().retainAll(active);}
+    static boolean historyFilter(java.util.List<ChatMessage> messages,int filter){
+        return filter==0||(filter==2)==historyResponded(messages);
+    }
     static boolean timeShortcut(boolean showing,boolean running,boolean alert){return showing||running||alert;}
     static String[] defaults(){return new String[]{"Confirmado.","Voy en camino.","Pedido recolectado.","He llegado."};}
 }

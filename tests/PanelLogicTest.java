@@ -206,17 +206,15 @@ public class PanelLogicTest {
         ChatMessage oldEcho=new ChatMessage("oldEcho","Tú","Llegó",sent+140000,ChatMessage.UNKNOWN,false,"later",sent+140000,false,null);
         expect(!ChatMessage.replyEcho(own21,oldEcho),"distant unknown is not automatically merged");
         expect(ChatMessage.replyEcho(own21,new ChatMessage("unicode","Tú","Llego\u0301 ",sent+4000,ChatMessage.UNKNOWN,false)),"normalize equivalent accents and edge whitespace");
-        // Removing WhatsApp chat persistence must leave the other tools untouched.
-        for(String key:new String[]{"pinnedChats","chatHistoryEnabled","chatArchive.example","closedNotices","deletedNoticeMessages","deletedPendingEchoes"})
-            expect(MessageLogic.legacyChatPreference(key),"retired chat storage removed: "+key);
-        for(String key:new String[]{"quickNotes","calculatorHistory","replyLibrary","replyCategories","favoriteApps","favoriteAppOrder","toolOrder","messagePreview","timerPreset0"})
-            expect(!MessageLogic.legacyChatPreference(key),"other FLAY data retained: "+key);
-        java.util.Map<String,String> activeState=new java.util.HashMap<>();
-        activeState.put("wa-active","draft");activeState.put("wb-removed","old draft");
-        MessageLogic.retainActive(activeState,java.util.Collections.singleton("wa-active"));
-        expect(activeState.size()==1&&activeState.containsKey("wa-active"),"removed notice draft discarded, active draft retained");
-        MessageLogic.retainActive(activeState,java.util.Collections.emptySet());
-        expect(activeState.isEmpty(),"no state for disappeared notifications");
+        java.util.List<ChatMessage> pendingHistory=java.util.Arrays.asList(new ChatMessage("in","Cliente","Hola",1000,ChatMessage.IN,false));
+        expect(MessageLogic.historyFilter(pendingHistory,1)&&!MessageLogic.historyFilter(pendingHistory,2),"new incoming notice is pending");
+        java.util.List<ChatMessage> repliedHistory=new java.util.ArrayList<>(pendingHistory);
+        repliedHistory.add(new ChatMessage("out","Tú","Voy",2000,ChatMessage.OUT,true));
+        expect(MessageLogic.historyFilter(repliedHistory,2)&&!MessageLogic.historyFilter(repliedHistory,1),"FLAY handoff is a recorded reply");
+        repliedHistory.add(new ChatMessage("in2","Cliente","Gracias",3000,ChatMessage.IN,false));
+        expect(!MessageLogic.historyResponded(repliedHistory),"later incoming notice is pending again");
+        repliedHistory.add(new ChatMessage("out2","Tú","Listo",4000,ChatMessage.OUT,false));
+        expect(!MessageLogic.historyResponded(repliedHistory),"other outgoing notice does not prove FLAY reply");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }
