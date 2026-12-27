@@ -12,7 +12,7 @@ final class MessageMerge {
     }
     private static final class Match {
         final Group own,echo;final int priority;final long distance;
-        Match(Group o,Group e){own=o;echo=e;priority=e.display.direction==ChatMessage.OUT?0:1;distance=Math.abs(o.display.time-e.display.time);}
+        Match(Group o,Group e){own=o;echo=e;priority=ChatMessage.echoPriority(e.display);distance=Math.abs(o.display.time-e.display.time);}
     }
     private MessageMerge(){}
     static List<Group> groups(Collection<ChatMessage> raw){
@@ -34,17 +34,17 @@ final class MessageMerge {
         for(Group unknown:groups){
             ChatMessage u=unknown.display;if(u.direction!=ChatMessage.UNKNOWN||!u.sender.isEmpty()||u.handedOff||!u.eventKey.isEmpty())continue;
             for(Group known:groups){
-                ChatMessage k=known.display;if(known==unknown||usedKnown.contains(known)||k.direction!=ChatMessage.OUT||k.handedOff||!k.text.equals(u.text)||k.time!=u.time)continue;
+                ChatMessage k=known.display;if(known==unknown||usedKnown.contains(known)||k.direction!=ChatMessage.OUT||k.handedOff||!ChatMessage.sameText(k,u)||k.time!=u.time)continue;
                 known.add(unknown);fallback.add(unknown);usedKnown.add(known);break;
             }
         }
         groups.removeIf(fallback::contains);
         // One-to-one matching: two separate replies with identical text remain two messages.
         HashMap<String,List<Group>> pending=new HashMap<>();
-        for(Group x:groups)if(x.pending())pending.computeIfAbsent(x.display.text,k->new ArrayList<>()).add(x);
+        for(Group x:groups)if(x.pending())pending.computeIfAbsent(ChatMessage.comparableText(x.display.text),k->new ArrayList<>()).add(x);
         ArrayList<Match> candidates=new ArrayList<>();
         for(Group echo:groups)if(!echo.pending()){
-            List<Group> possible=pending.get(echo.display.text);if(possible==null)continue;
+            List<Group> possible=pending.get(ChatMessage.comparableText(echo.display.text));if(possible==null)continue;
             for(Group own:possible)if(ChatMessage.replyEcho(own.display,echo.display))candidates.add(new Match(own,echo));
         }
         candidates.sort(Comparator.comparingInt((Match m)->m.priority).thenComparingLong(m->m.distance).thenComparingLong(m->m.own.display.time).thenComparingLong(m->m.echo.display.time));

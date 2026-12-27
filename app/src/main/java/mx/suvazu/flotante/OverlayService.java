@@ -1280,9 +1280,15 @@ public class OverlayService extends Service {
             if(replyField==null)return;
             String draft=replyField.getText().toString();if(draft.trim().isEmpty()){toast("Escribe una respuesta");return;}
             WhatsAppNotifications.Conversation displayed=openLive();
-            if(displayed!=null&&displayed.canReply()&&WhatsAppNotifications.reply(this,displayed,draft)){
+            ChatMessage own=null;
+            if(displayed!=null&&displayed.canReply()){
+                java.util.ArrayList<ChatMessage> previous=new java.util.ArrayList<>(displayed.messages);
+                for(MessageMerge.Group group:messageGroups())previous.addAll(group.members.values());
+                OpenChat observed=openChats.get(sessionKey(displayed));if(observed!=null)previous.addAll(observed.messages.values());
+                own=ChatMessage.outgoing(draft,System.currentTimeMillis(),previous);
+            }
+            if(own!=null&&WhatsAppNotifications.reply(this,displayed,draft)){
                 PinStore.Pin target=quickPinId==null?null:pins.get(quickPinId);
-                ChatMessage own=new ChatMessage(java.util.UUID.randomUUID().toString(),"Tú",draft,System.currentTimeMillis(),ChatMessage.OUT,true);
                 sessionReplies.computeIfAbsent(sessionKey(displayed),k->new java.util.ArrayList<>()).add(own);
                 if(target!=null&&archive.enabled())archive.ingest(target.id,java.util.Collections.singletonList(own));
                 replyField.setText("");rememberDraft();finishTyping();renderChatMessages(true);toast("Respuesta entregada a "+displayed.app()+" para enviar");

@@ -96,6 +96,10 @@ public class WhatsAppNotifications extends NotificationListenerService {
         String key=p.getKey();if(key!=null&&!key.isEmpty())return "key:"+key;
         String uri=p.getUri();return uri==null||uri.isEmpty()?"":"uri:"+uri;
     }
+    private static String bundlePersonIdentity(Bundle person){
+        String key=string(person.get("key")),uri=string(person.get("uri"));
+        return !key.isEmpty()?"key:"+key:uri.isEmpty()?"":"uri:"+uri;
+    }
     private Conversation parse(StatusBarNotification s,boolean summary){
         Notification n=s.getNotification();Bundle b=n.extras;
         if(b==null)return null;
@@ -122,8 +126,15 @@ public class WhatsAppNotifications extends NotificationListenerService {
         ArrayList<ChatMessage> messages=new ArrayList<>();StringBuilder body=new StringBuilder();
         String selfName=string(b.get(Notification.EXTRA_SELF_DISPLAY_NAME)),selfIdentity="";
         if(Build.VERSION.SDK_INT>=28){Object o=b.get(Notification.EXTRA_MESSAGING_PERSON);if(o instanceof Person){Person self=(Person)o;selfName=string(self.getName());selfIdentity=personIdentity(self);}}
+        Object compatUser=b.get("android.messagingStyleUser");
+        if(compatUser instanceof Bundle && selfName.isEmpty()&&selfIdentity.isEmpty()){
+            Bundle user=(Bundle)compatUser;selfName=string(user.get("name"));selfIdentity=bundlePersonIdentity(user);
+        }
+        HashSet<String> remoteHistory=new HashSet<>();
+        CharSequence[] history=b.getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY);
+        if(history!=null)for(CharSequence value:history)if(value!=null)remoteHistory.add(ChatMessage.comparableText(value.toString()));
         boolean selfKnown=!selfName.isEmpty()||!selfIdentity.isEmpty();
-        boolean messagingStyle=string(b.get("android.template")).contains("MessagingStyle")||selfKnown;
+        boolean messagingStyle=raw!=null||string(b.get("android.template")).contains("MessagingStyle")||selfKnown;
         String incomingName="",peerPhone="";HashSet<String> phones=new HashSet<>();
         HashMap<String,Integer> occurrences=new HashMap<>();
         if(raw!=null&&!summary){
@@ -138,8 +149,15 @@ public class WhatsAppNotifications extends NotificationListenerService {
                     Person who=(Person)person;hasSender=true;String name=string(who.getName());if(!name.isEmpty())sender=name;identity=personIdentity(who);
                     String uri=who.getUri();if(uri!=null&&uri.startsWith("tel:"))phone=ReplyLogic.explicitInternationalPhone(uri.substring(4));
                 }}
+                if(m.get("person") instanceof Bundle && identity.isEmpty()){
+                    Bundle compat=(Bundle)m.get("person");hasSender=true;
+                    String name=string(compat.get("name"));if(!name.isEmpty())sender=name;identity=bundlePersonIdentity(compat);
+                    String uri=string(compat.get("uri"));if(uri.startsWith("tel:"))phone=ReplyLogic.explicitInternationalPhone(uri.substring(4));
+                }
                 boolean sameSelf=!identity.isEmpty()&&identity.equals(selfIdentity);
-                boolean ambiguousSelf=!selfName.isEmpty()&&selfName.equalsIgnoreCase(sender)&&!sameSelf;
+                // If both persons provide different keys/URIs, equal display names do not imply self.
+                boolean comparableIdentity=!identity.isEmpty()&&!selfIdentity.isEmpty()&&identity.substring(0,4).equals(selfIdentity.substring(0,4));
+                boolean ambiguousSelf=!selfName.isEmpty()&&selfName.equalsIgnoreCase(sender)&&!sameSelf&&!comparableIdentity;
                 int direction=ChatMessage.structuredDirection(messagingStyle,hasSender,selfKnown,sameSelf,ambiguousSelf,!sender.isEmpty());
                 if(direction==ChatMessage.IN){incomingName=bounded(sender,120);if(!phone.isEmpty())phones.add(phone);}
                 long time=m.getLong("time",s.getPostTime());if(time<=0)time=s.getPostTime();
@@ -149,13 +167,13 @@ public class WhatsAppNotifications extends NotificationListenerService {
                 String base=ChatMessage.eventId(time,eventSender,text,0);
                 int occurrence=occurrences.getOrDefault(base,0);occurrences.put(base,occurrence+1);
                 String id=ChatMessage.messageId(time,identityForId,text,direction,occurrence);
-                messages.add(new ChatMessage(id,bounded(sender,120),text,time,direction,false,ChatMessage.eventId(time,eventSender,text,occurrence)));
+                messages.add(new ChatMessage(id,bounded(sender,120),text,time,direction,false,ChatMessage.eventId(time,eventSender,text,occurrence),s.getPostTime(),remoteHistory.contains(ChatMessage.comparableText(text)),null));
             }
         }
         if(!summary&&messages.isEmpty()){
             String text=string(b.get(Notification.EXTRA_BIG_TEXT));if(text.isEmpty())text=string(b.get(Notification.EXTRA_TEXT));
             if(text.isEmpty()){CharSequence[] lines=b.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);if(lines!=null){StringBuilder all=new StringBuilder();for(CharSequence line:lines){if(all.length()>0)all.append("\n");all.append(line);}text=all.toString();}}
-            if(!text.isEmpty()){text=bounded(text,10000);long time=s.getPostTime();messages.add(new ChatMessage(ChatMessage.messageId(time,"",text,ChatMessage.UNKNOWN,0),"",text,time,ChatMessage.UNKNOWN,false));}
+            if(!text.isEmpty()){text=bounded(text,10000);long time=s.getPostTime();messages.add(new ChatMessage(ChatMessage.messageId(time,"",text,ChatMessage.UNKNOWN,0),"",text,time,ChatMessage.UNKNOWN,false,"",s.getPostTime(),remoteHistory.contains(ChatMessage.comparableText(text)),null));}
         }
         if(!summary){
             String conversationTitle=string(b.get(Notification.EXTRA_CONVERSATION_TITLE));

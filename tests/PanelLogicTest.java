@@ -178,8 +178,34 @@ public class PanelLogicTest {
         ChatMessage ev1=new ChatMessage("ev1","Ana","Hola",9000,ChatMessage.UNKNOWN,false,"event");
         ChatMessage ev2=new ChatMessage("ev2","Ana","Hola",9000,ChatMessage.IN,false,"event");
         expect(MessageMerge.groups(java.util.Arrays.asList(ev1,ev2)).get(0).display.direction==ChatMessage.IN,"structured direction refinement");
-        expect(!ChatMessage.replyEcho(pending,new ChatMessage("late","","Hola",15000,ChatMessage.UNKNOWN,false)),"distant ambiguous sender retained");
+        expect(!ChatMessage.replyEcho(pending,new ChatMessage("late","","Hola",65001,ChatMessage.UNKNOWN,false)),"distant ambiguous sender retained");
         expect(ReplyLogic.explicitInternationalPhone("+52 123 456 7890").equals("521234567890")&&ReplyLogic.explicitInternationalPhone("1234567890").isEmpty(),"only explicit international number");
+        // Regression: the same reply appeared a second time as an unidentified sender.
+        long sent=3600000;
+        ChatMessage previousUnknown=new ChatMessage("prior","","Llegó",sent-15000,ChatMessage.UNKNOWN,false,"prior-event",sent-14000,false,null);
+        ChatMessage own21=ChatMessage.outgoing("Llegó",sent,java.util.Collections.singletonList(previousUnknown));
+        ChatMessage duplicated=new ChatMessage("echo21","Tú","Llegó",sent+28000,ChatMessage.UNKNOWN,false,"wa-event",sent+28000,true,null);
+        ChatMessage received21=new ChatMessage("client21","Cliente","Llegó",sent+28001,ChatMessage.IN,false,"client-event",sent+28001,false,null);
+        java.util.List<MessageMerge.Group> regression=MessageMerge.groups(java.util.Arrays.asList(previousUnknown,own21,duplicated,received21));
+        expect(regression.size()==3,"delayed same-text self echo consolidated while real received and prior unknown remain");
+        expect(regression.stream().anyMatch(g->g.display.id.equals(own21.id)&&g.members.containsKey(duplicated.id)),"the outgoing bubble keeps the echo alias");
+        expect(!ChatMessage.replyEcho(own21,previousUnknown),"pre-send observation cannot be consumed");
+        ChatMessage recycled=new ChatMessage("changed","Tú","Llegó",previousUnknown.time,ChatMessage.UNKNOWN,false,"changed-event",sent+10,true,null);
+        expect(!ChatMessage.replyEcho(own21,recycled),"reposted old content with changed sender and ID preserved");
+        expect(!ChatMessage.replyEcho(own21,received21),"named incoming message never consumed even with exact text");
+        ChatMessage rounded=new ChatMessage("rounded","Tú","Llegó",sent-30000,ChatMessage.UNKNOWN,false,"round-event",sent+2300,false,null);
+        expect(ChatMessage.replyEcho(own21,rounded),"new notification with minute-rounded message time");
+        ChatMessage staleRound=new ChatMessage("staleRound","Tú","Llegó",sent-30000,ChatMessage.UNKNOWN,false,"older",sent-30000,false,null);
+        expect(!ChatMessage.replyEcho(own21,staleRound),"old notification cannot masquerade as rounded echo");
+        ChatMessage ownRepeat=ChatMessage.outgoing("Llegó",sent+30000,java.util.Arrays.asList(previousUnknown,duplicated));
+        ChatMessage secondEcho=new ChatMessage("secondEcho","Tú","Llegó",sent+35000,ChatMessage.UNKNOWN,false,"echo-2",sent+35000,true,null);
+        java.util.List<MessageMerge.Group> repeated21=MessageMerge.groups(java.util.Arrays.asList(own21,duplicated,ownRepeat,secondEcho,received21));
+        expect(repeated21.size()==3,"two intentionally identical sends remain two outgoing bubbles");
+        expect(repeated21.stream().anyMatch(g->g.display.id.equals(ownRepeat.id)&&g.members.containsKey(secondEcho.id)),"new reply matches only new echo");
+        expect(ChatMessage.replyEcho(new ChatMessage("legacyOwn","Tú","Llegó",sent,ChatMessage.OUT,true),duplicated),"2.0 archive compatibility");
+        ChatMessage oldEcho=new ChatMessage("oldEcho","Tú","Llegó",sent+140000,ChatMessage.UNKNOWN,false,"later",sent+140000,false,null);
+        expect(!ChatMessage.replyEcho(own21,oldEcho),"distant unknown is not automatically merged");
+        expect(ChatMessage.replyEcho(own21,new ChatMessage("unicode","Tú","Llego\u0301 ",sent+4000,ChatMessage.UNKNOWN,false)),"normalize equivalent accents and edge whitespace");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }

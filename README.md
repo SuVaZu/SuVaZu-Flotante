@@ -1,3 +1,10 @@
+# FLAY 2.1 — Corrección de ecos de respuesta
+
+- Se registra qué mensajes ya existían antes de solicitar un envío. Esto evita asociar una notificación previa a una respuesta nueva.
+- El reconocimiento de ecos incluye mensajes sin identificación sólida o con un nombre propio ambiguo, retrasos de las notificaciones y marcas de tiempo redondeadas, con coincidencia de texto y emparejamiento individual. Se utiliza el historial RemoteInput de Android como indicio adicional cuando está disponible.
+- Los mensajes identificados como recibidos no se fusionan con los enviados. Si Android omite la identidad, una coincidencia temporal y textual sigue siendo una inferencia; no confirma la entrega.
+- Se mantienen la supresión local de los mensajes eliminados y la opción de continuar en WhatsApp cuando no hay un aviso válido. Sin cambios de herramientas ni interfaz.
+
 # FLAY 2.0 — Estabilidad
 
 - Reconcilia respuestas entregadas a WhatsApp con los ecos de las notificaciones, conservando mensajes entrantes identificados y las repeticiones distinguibles. Si Android omite identidad y tiempo fiables no se puede garantizar una deduplicación perfecta.

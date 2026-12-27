@@ -29,7 +29,9 @@ final class ChatArchive {
         try{
             JSONObject j=new JSONObject(prefs.getString(PREFIX+favorite,"{}"));l.clearedAt=j.optLong("clearedAt");
             JSONArray entries=j.optJSONArray("messages");if(entries!=null)for(int i=0;i<entries.length();i++){
-                JSONObject m=entries.getJSONObject(i);ChatMessage c=new ChatMessage(m.getString("id"),m.optString("sender"),m.getString("text"),m.getLong("time"),m.getInt("direction"),m.optBoolean("handedOff"),m.optString("eventKey"));l.records.put(c.id,c);
+                JSONObject m=entries.getJSONObject(i);JSONArray a=m.optJSONArray("seenBefore");Set<String> before=null;
+                if(a!=null){before=new HashSet<>();for(int jdx=0;jdx<a.length();jdx++)before.add(a.getString(jdx));}
+                ChatMessage c=new ChatMessage(m.getString("id"),m.optString("sender"),m.getString("text"),m.getLong("time"),m.getInt("direction"),m.optBoolean("handedOff"),m.optString("eventKey"),m.optLong("postedAt"),m.optBoolean("replyHint"),before);l.records.put(c.id,c);
             }
             JSONArray hidden=j.optJSONArray("hidden");if(hidden!=null)for(int i=0;i<hidden.length();i++)l.hidden.add(hidden.getString(i));
             JSONArray removed=j.optJSONArray("removedReplies");if(removed!=null)for(int i=0;i<removed.length();i++){JSONObject m=removed.getJSONObject(i);l.removedReplies.add(new RemovedReply(m.getString("hash"),m.getLong("time")));}
@@ -39,7 +41,10 @@ final class ChatArchive {
     private void save(String favorite,Log l){
         try{
             JSONArray entries=new JSONArray(),hidden=new JSONArray(),removed=new JSONArray();
-            for(ChatMessage c:l.records.values())entries.put(new JSONObject().put("id",c.id).put("sender",c.sender).put("text",c.text).put("time",c.time).put("direction",c.direction).put("handedOff",c.handedOff).put("eventKey",c.eventKey));
+            for(ChatMessage c:l.records.values()){
+                JSONObject m=new JSONObject().put("id",c.id).put("sender",c.sender).put("text",c.text).put("time",c.time).put("direction",c.direction).put("handedOff",c.handedOff).put("eventKey",c.eventKey).put("postedAt",c.postedAt).put("replyHint",c.replyHint);
+                if(c.seenBefore!=null)m.put("seenBefore",new JSONArray(c.seenBefore));entries.put(m);
+            }
             for(String id:l.hidden)hidden.put(id);
             for(RemovedReply r:l.removedReplies)removed.put(new JSONObject().put("hash",r.hash).put("time",r.time));
             prefs.edit().putString(PREFIX+favorite,new JSONObject().put("clearedAt",l.clearedAt).put("messages",entries).put("hidden",hidden).put("removedReplies",removed).toString()).apply();
