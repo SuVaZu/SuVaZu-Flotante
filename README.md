@@ -1,3 +1,11 @@
+# FLAY 2.4 Normal — Herramientas, notas e historial
+
+- Menú compacto de dos columnas, nuevos iconos nativos a color y acceso Historial WA/WB; conserva Mis apps y la organización de herramientas.
+- Notas en lectura por defecto, botón Editar/Guardar también en acceso flotante. Nueva nota abre edición; se conserva guardado automático mientras se edita.
+- Historial: buscar por contacto o texto, marcar todos, copiar, mandar a nota, eliminar y editar un mensaje guardado. La edición es local, etiquetada y no altera los mensajes ni envía nada a WA/WB.
+- Reconectar aparece con permiso cuando falta conexión o hay lectura limitada. Se quita la simulación de parpadeo; permanecen las alertas reales.
+- Base 2.3 Normal (derivada de la 2.1).
+
 # FLAY 2.3 Normal — Historial de mensajes
 
 - Base exclusiva: código 2.1, sin cambios de 2.2.

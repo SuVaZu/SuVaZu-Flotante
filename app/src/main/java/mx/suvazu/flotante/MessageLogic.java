@@ -28,6 +28,12 @@ final class MessageLogic {
     static boolean historyFilter(java.util.List<ChatMessage> messages,int filter){
         return filter==0||(filter==2)==historyResponded(messages);
     }
+    static boolean matchesHistory(String query,String title,java.util.Collection<String> texts){
+        String q=query.trim().toLowerCase(java.util.Locale.ROOT);
+        if(q.isEmpty()||title.toLowerCase(java.util.Locale.ROOT).contains(q))return true;
+        for(String text:texts)if(text.toLowerCase(java.util.Locale.ROOT).contains(q))return true;
+        return false;
+    }
     static boolean timeShortcut(boolean showing,boolean running,boolean alert){return showing||running||alert;}
     static String[] defaults(){return new String[]{"Confirmado.","Voy en camino.","Pedido recolectado.","He llegado."};}
 }

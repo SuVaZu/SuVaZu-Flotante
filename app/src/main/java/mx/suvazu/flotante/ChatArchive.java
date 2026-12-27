@@ -13,6 +13,7 @@ final class ChatArchive {
     private static final class Log {
         final LinkedHashMap<String,ChatMessage> records=new LinkedHashMap<>();
         final LinkedHashSet<String> hidden=new LinkedHashSet<>();
+        final Map<String,String> edits=new LinkedHashMap<>();
         // A removed optimistic outgoing reply may reappear in a notification with a different ID.
         final ArrayList<RemovedReply> removedReplies=new ArrayList<>();
         long clearedAt;
@@ -33,6 +34,7 @@ final class ChatArchive {
                 if(a!=null){before=new HashSet<>();for(int jdx=0;jdx<a.length();jdx++)before.add(a.getString(jdx));}
                 ChatMessage c=new ChatMessage(m.getString("id"),m.optString("sender"),m.getString("text"),m.getLong("time"),m.getInt("direction"),m.optBoolean("handedOff"),m.optString("eventKey"),m.optLong("postedAt"),m.optBoolean("replyHint"),before);l.records.put(c.id,c);
             }
+            JSONObject edits=j.optJSONObject("edits");if(edits!=null){Iterator<String> it=edits.keys();while(it.hasNext()){String id=it.next();l.edits.put(id,edits.getString(id));}}
             JSONArray hidden=j.optJSONArray("hidden");if(hidden!=null)for(int i=0;i<hidden.length();i++)l.hidden.add(hidden.getString(i));
             JSONArray removed=j.optJSONArray("removedReplies");if(removed!=null)for(int i=0;i<removed.length();i++){JSONObject m=removed.getJSONObject(i);l.removedReplies.add(new RemovedReply(m.getString("hash"),m.getLong("time")));}
         }catch(JSONException ignored){}
@@ -47,7 +49,7 @@ final class ChatArchive {
             }
             for(String id:l.hidden)hidden.put(id);
             for(RemovedReply r:l.removedReplies)removed.put(new JSONObject().put("hash",r.hash).put("time",r.time));
-            prefs.edit().putString(PREFIX+favorite,new JSONObject().put("clearedAt",l.clearedAt).put("messages",entries).put("hidden",hidden).put("removedReplies",removed).toString()).apply();
+            prefs.edit().putString(PREFIX+favorite,new JSONObject().put("clearedAt",l.clearedAt).put("messages",entries).put("hidden",hidden).put("removedReplies",removed).put("edits",new JSONObject(l.edits)).toString()).apply();
         }catch(JSONException ignored){}
     }
     private boolean rejected(Log l,ChatMessage m){
@@ -79,14 +81,24 @@ final class ChatArchive {
         }
         ArrayList<ChatMessage> out=new ArrayList<>(copy.values());out.sort(Comparator.comparingLong(m->m.time));return out;
     }
+    String displayText(String favorite,ChatMessage m){return favorite==null?m.text:log(favorite).edits.getOrDefault(m.id,m.text);}
+    boolean edited(String favorite,ChatMessage m){return favorite!=null&&log(favorite).edits.containsKey(m.id);}
+    boolean editText(String favorite,Collection<ChatMessage> aliases,String text){
+        if(favorite==null||text.trim().isEmpty())return false;
+        Log l=log(favorite);boolean saved=false;
+        for(ChatMessage m:aliases)if(l.records.containsKey(m.id)&&!rejected(l,m)){saved=true;break;}
+        if(!saved)return false;
+        for(ChatMessage m:aliases)l.edits.put(m.id,text);
+        save(favorite,l);return true;
+    }
     void hideAll(String favorite,Collection<ChatMessage> messages){
-        Log l=log(favorite);for(ChatMessage m:messages){l.records.remove(m.id);l.hidden.add(m.id);}save(favorite,l);
+        Log l=log(favorite);for(ChatMessage m:messages){l.records.remove(m.id);l.edits.remove(m.id);l.hidden.add(m.id);}save(favorite,l);
     }
     void clear(String favorite,Collection<ChatMessage> current){
         Log l=log(favorite);
         for(ChatMessage m:l.records.values())l.hidden.add(m.id);
         for(ChatMessage m:current)l.hidden.add(m.id);
-        l.records.clear();l.removedReplies.clear();l.clearedAt=System.currentTimeMillis();save(favorite,l);
+        l.records.clear();l.edits.clear();l.removedReplies.clear();l.clearedAt=System.currentTimeMillis();save(favorite,l);
     }
     void removeFavorite(String favorite){logs.remove(favorite);prefs.edit().remove(PREFIX+favorite).apply();}
 }

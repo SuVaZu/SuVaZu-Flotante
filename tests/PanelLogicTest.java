@@ -3,7 +3,7 @@ package mx.suvazu.flotante;
 public class PanelLogicTest {
     static void expect(boolean valid,String message) { if(!valid) throw new AssertionError(message); }
     public static void main(String[] args) {
-        expect(MenuLogic.order("timer,chrono,wrong,timer").size()==8,"menu migration keeps tools without duplicates");
+        expect(MenuLogic.order("timer,chrono,wrong,timer").size()==9,"menu migration keeps tools without duplicates");
         ChatMessage deleted=new ChatMessage("old","Cliente","Hola",1000,ChatMessage.IN,false);
         ChatMessage restored=new ChatMessage("new","Cliente","Hola",1000,ChatMessage.IN,false);
         ChatMessage later=new ChatMessage("later","Cliente","Hola",2000,ChatMessage.IN,false);
@@ -215,6 +215,9 @@ public class PanelLogicTest {
         expect(!MessageLogic.historyResponded(repliedHistory),"later incoming notice is pending again");
         repliedHistory.add(new ChatMessage("out2","Tú","Listo",4000,ChatMessage.OUT,false));
         expect(!MessageLogic.historyResponded(repliedHistory),"other outgoing notice does not prove FLAY reply");
+        expect(MenuLogic.order("timer,chrono,settings").contains("history"),"history migration keeps saved tool order");
+        expect(MessageLogic.matchesHistory("PEDIDO","WB Cliente",java.util.Arrays.asList("Tu pedido llegó")),"search text ignores case");
+        expect(!MessageLogic.matchesHistory("otro","WA Cliente",java.util.Arrays.asList("pedido")),"search filters unrelated conversations");
         System.out.println("PanelLogic: todas las comprobaciones aprobadas");
     }
 }

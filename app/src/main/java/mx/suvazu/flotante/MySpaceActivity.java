@@ -32,6 +32,9 @@ public final class MySpaceActivity extends Activity {
     private int page=HOME,noteIndex=0,visibleLimit=40;
     private String selectedPin="";
     private int messageHistoryFilter;
+    private String historySearch="";
+    private boolean noteEditing;
+    private final Set<String> selectedHistory=new LinkedHashSet<>();
     private final SimpleDateFormat date=new SimpleDateFormat("dd/MM · HH:mm",Locale.getDefault());
 
     @Override public void onCreate(Bundle state){
@@ -53,7 +56,7 @@ public final class MySpaceActivity extends Activity {
         hideKeyboard();
         go(page==NOTE?NOTES:page==CHAT?FAVORITES:HOME);
     }
-    private void go(int destination){page=destination;visibleLimit=40;render();}
+    private void go(int destination){page=destination;visibleLimit=40;noteEditing=false;selectedHistory.clear();render();}
     private void render(){
         switch(page){
             case NOTES:showNotes();break;
@@ -130,7 +133,7 @@ public final class MySpaceActivity extends Activity {
         wide(root,"＋  Nueva nota",GOLD,BG,()->{
             if(data.notes.notes.size()==1&&!NoteLogic.hasText(data.notes.notes.get(0).text))noteIndex=0;
             else{data.notes.add();noteIndex=data.notes.index;}
-            go(NOTE);
+            go(NOTE);noteEditing=true;render();
         });
         boolean blank=data.notes.notes.size()==1&&!NoteLogic.hasText(data.notes.notes.get(0).text);
         if(blank){empty("Todavía no hay notas.");return;}
@@ -149,11 +152,14 @@ public final class MySpaceActivity extends Activity {
         if(noteIndex<0||noteIndex>=data.notes.notes.size()){go(NOTES);return;}
         NotesStore.Note n=data.notes.notes.get(noteIndex);
         data.notes.index=noteIndex;data.notes.save();
-        screen("Nota "+(noteIndex+1),"Guardado automático");
+        screen("Nota "+(noteIndex+1),"");
         EditText field=new EditText(this);field.setTextColor(WHITE);field.setHintTextColor(MUTED);field.setTextSize(data.notes.fontSize);
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         field.setGravity(Gravity.TOP|Gravity.START);field.setPadding(dp(15),dp(14),dp(15),dp(14));field.setBackground(bg(FIELD,15));field.setMinLines(7);field.setMaxLines(14);
-        field.setHint("Escribe o pega aquí");field.setText(n.text);root.addView(field,new LinearLayout.LayoutParams(-1,-2));
+        field.setHint("Escribe o pega aquí");field.setText(n.text);
+        wide(root,noteEditing?"✓ Guardar":"✎ Editar",CARD,noteEditing?GREEN:GOLD,()->{hideKeyboard();noteEditing=!noteEditing;render();});
+        if(noteEditing){root.addView(field,new LinearLayout.LayoutParams(-1,-2));field.requestFocus();field.setSelection(field.length());field.postDelayed(()->{if(noteEditing&&field.isAttachedToWindow())((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);},120);}
+        else{TextView reading=text(n.text.isEmpty()?"Nota vacía":n.text,data.notes.fontSize,WHITE,false);reading.setPadding(dp(15),dp(14),dp(15),dp(14));reading.setBackground(bg(FIELD,15));reading.setMinHeight(dp(140));root.addView(reading);}
         LinearLayout controls=row();space(root,7);root.addView(controls);
         Button toggle=action(controls,n.active?"● Activa":"Activar",TEAL,GREEN,()->{if(NoteLogic.hasText(n.text)){n.active=!n.active;data.notes.save();Button b=(Button)controls.getChildAt(0);b.setText(n.active?"● Activa":"Activar");}});
         toggle.setEnabled(NoteLogic.hasText(n.text));action(controls,"Copiar",CARD,WHITE,()->copy(n.text));
@@ -163,8 +169,8 @@ public final class MySpaceActivity extends Activity {
             public void afterTextChanged(Editable e){}
         });
         LinearLayout fonts=row();root.addView(fonts);
-        action(fonts,"A−",CARD,WHITE,()->{data.notes.font(-2);field.setTextSize(data.notes.fontSize);});
-        action(fonts,"A+",CARD,WHITE,()->{data.notes.font(2);field.setTextSize(data.notes.fontSize);});
+        action(fonts,"A−",CARD,WHITE,()->{data.notes.font(-2);field.setTextSize(data.notes.fontSize);if(!noteEditing)render();});
+        action(fonts,"A+",CARD,WHITE,()->{data.notes.font(2);field.setTextSize(data.notes.fontSize);if(!noteEditing)render();});
         wide(root,"Borrar nota",RED,0xFFFFC6C6,()->confirm("Borrar nota","El texto y su acceso flotante se eliminarán.",()->{
             hideKeyboard();int position=data.notes.notes.indexOf(n);if(position>=0){data.notes.index=position;data.notes.delete();}go(NOTES);
         }));
@@ -178,15 +184,18 @@ public final class MySpaceActivity extends Activity {
             getSharedPreferences("flotante",MODE_PRIVATE).edit().putBoolean(ChatArchive.ENABLED,on).apply();
             if(on)OverlayService.captureAvailable(WhatsAppNotifications.snapshot(this));render();
         });
+        EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(WHITE);search.setHintTextColor(MUTED);search.setHint("Buscar contacto o mensaje");search.setText(historySearch);root.addView(search);
+        LinearLayout searchActions=row();root.addView(searchActions);action(searchActions,"Buscar",FIELD,WHITE,()->{historySearch=search.getText().toString();hideKeyboard();render();});action(searchActions,"Limpiar",FIELD,WHITE,()->{historySearch="";hideKeyboard();render();});
         LinearLayout filters=row();root.addView(filters);String[] labels={"Todos","Sin respuesta","Respondidos"};
         for(int i=0;i<labels.length;i++){final int f=i;action(filters,labels[i],messageHistoryFilter==i?TEAL:FIELD,WHITE,()->{messageHistoryFilter=f;render();});}
         wide(root,"Borrar todo el historial",RED,0xFFFFC6C6,()->confirm("Borrar historial local","Solo se borrarán los mensajes de FLAY.",()->{data.clearHistory(this);render();}));
         List<PinStore.Pin> entries=data.historyEntries(messageHistoryFilter);
+        entries.removeIf(p->!data.matchesHistory(p,historySearch));
         if(entries.isEmpty()){empty("Todavía no hay mensajes registrados.");return;}
         for(PinStore.Pin pin:entries){
             LinearLayout c=card();List<ChatMessage> messages=data.savedMessages(pin);ChatMessage last=messages.get(messages.size()-1);
-            c.addView(text(pin.label(),18,WHITE,true));
-            TextView preview=text(last.text,15,WHITE,false);preview.setMaxLines(2);c.addView(preview);
+            c.addView(text(pin.label(),18,WhatsAppNotifications.WA.equals(pin.pkg)?GREEN:0xFF79C8FF,true));
+            TextView preview=text(data.archive.displayText(pin.id,last),15,WHITE,false);preview.setMaxLines(2);c.addView(preview);
             boolean replied=MessageLogic.historyResponded(messages);
             c.addView(text(date.format(new Date(last.time))+" · "+(replied?"Respuesta registrada":"Sin respuesta registrada"),12,replied?GREEN:MUTED,false));
             LinearLayout r=row();c.addView(r);
@@ -226,12 +235,40 @@ public final class MySpaceActivity extends Activity {
             if(!hidden){messages.add(g.display);aliases.put(g.display.id,new ArrayList<>(g.members.values()));}
         }
         if(messages.isEmpty()){empty("No hay mensajes guardados. El historial no incluye conversaciones antiguas de WhatsApp.");return;}
+        Set<String> valid=new HashSet<>();for(ChatMessage m:messages)valid.add(m.id);selectedHistory.retainAll(valid);
+        LinearLayout select=row();root.addView(select);
+        action(select,"Seleccionar todo",FIELD,GOLD,()->{selectedHistory.clear();for(ChatMessage m:messages)selectedHistory.add(m.id);render();});
+        if(!selectedHistory.isEmpty()){
+            action(select,"Cancelar ("+selectedHistory.size()+")",FIELD,WHITE,()->{selectedHistory.clear();render();});
+            List<ChatMessage> chosen=new ArrayList<>();for(ChatMessage m:messages)if(selectedHistory.contains(m.id))chosen.add(m);
+            LinearLayout actions=row();root.addView(actions);
+            if(chosen.size()==1)action(actions,"Editar",FIELD,GOLD,()->editHistoryMessage(pin,chosen.get(0),aliases.get(chosen.get(0).id)));
+            action(actions,"Copiar",FIELD,WHITE,()->{copy(historyText(pin,chosen));selectedHistory.clear();render();});
+            action(actions,"A nota",FIELD,GOLD,()->{data.notes.add();data.notes.update(data.notes.get(),historyText(pin,chosen),true);selectedHistory.clear();toast("Guardado como nota");render();});
+            action(actions,"Eliminar",FIELD,0xFFFFC6C6,()->confirm("Eliminar selección","Solo se eliminará de FLAY.",()->{
+                List<ChatMessage> all=new ArrayList<>();for(ChatMessage m:chosen)all.addAll(aliases.get(m.id));data.hideHistory(this,pin,all);data.archive.hideAll(pin.id,all);selectedHistory.clear();render();
+            }));
+        }
         int start=Math.max(0,messages.size()-visibleLimit);
         if(start>0)wide(root,"Ver mensajes anteriores",CARD,WHITE,()->{visibleLimit+=40;render();});
         for(ChatMessage m:messages.subList(start,messages.size())){
-            LinearLayout c=card();boolean outgoing=m.direction==ChatMessage.OUT;
-            c.setBackground(bg(outgoing?TEAL:CARD,15));c.addView(text(m.label(),14,outgoing?GREEN:GOLD,true));c.addView(text(m.text,17,WHITE,false));c.addView(text(date.format(new Date(m.time))+(m.handedOff?" · Solicitud de envío":""),12,MUTED,false));
-            LinearLayout r=row();c.addView(r);action(r,"Copiar",FIELD,WHITE,()->copy(m.text));action(r,"A nota",FIELD,GOLD,()->{data.notes.add();data.notes.update(data.notes.get(),m.text,true);toast("Guardado como nota");});action(r,"Eliminar",FIELD,0xFFFFC6C6,()->{List<ChatMessage> all=aliases.get(m.id);data.hideHistory(this,pin,all);data.archive.hideAll(pin.id,all);render();});
+            LinearLayout c=card();boolean outgoing=m.direction==ChatMessage.OUT;boolean selected=selectedHistory.contains(m.id);
+            c.setBackground(bg(selected?0xFF36594E:outgoing?TEAL:CARD,15));c.addView(text((selected?"✓ ":"")+m.label(),14,outgoing?GREEN:GOLD,true));c.addView(text(data.archive.displayText(pin.id,m),17,WHITE,false));c.addView(text(date.format(new Date(m.time))+(m.handedOff?" · Solicitud de envío":"")+(data.archive.edited(pin.id,m)?" · Edición local":""),12,MUTED,false));
+            c.setOnClickListener(v->{if(!selectedHistory.add(m.id))selectedHistory.remove(m.id);render();});
+            LinearLayout r=row();c.addView(r);
+            action(r,"Editar",FIELD,GOLD,()->editHistoryMessage(pin,m,aliases.get(m.id)));
+            action(r,"Copiar",FIELD,WHITE,()->copy(data.archive.displayText(pin.id,m)));
+            action(r,"A nota",FIELD,GOLD,()->{data.notes.add();data.notes.update(data.notes.get(),data.archive.displayText(pin.id,m),true);toast("Guardado como nota");});
+            action(r,"Eliminar",FIELD,0xFFFFC6C6,()->{List<ChatMessage> all=aliases.get(m.id);data.hideHistory(this,pin,all);data.archive.hideAll(pin.id,all);render();});
         }
+    }
+    private String historyText(PinStore.Pin pin,List<ChatMessage> messages){
+        StringBuilder out=new StringBuilder();for(ChatMessage m:messages){if(out.length()>0)out.append("\n\n");if(messages.size()>1)out.append(m.label()).append(": ");out.append(data.archive.displayText(pin.id,m));}return out.toString();
+    }
+    private void editHistoryMessage(PinStore.Pin pin,ChatMessage m,List<ChatMessage> aliases){
+        if(!WhatsAppNotifications.unlocked(this))return;
+        EditText field=new EditText(this);field.setTextColor(WHITE);field.setText(data.archive.displayText(pin.id,m));field.setMinLines(3);field.setGravity(Gravity.TOP);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        AlertDialog dialog=new AlertDialog.Builder(this,AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle("Editar registro local").setMessage("No cambia el mensaje de WhatsApp.").setView(field).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null).create();
+        dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{if(!WhatsAppNotifications.unlocked(this)){dialog.dismiss();return;}if(data.archive.editText(pin.id,aliases,field.getText().toString())){dialog.dismiss();selectedHistory.clear();render();}else field.setError("Escribe un texto no vacío");});
     }
 }

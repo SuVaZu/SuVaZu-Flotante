@@ -39,6 +39,11 @@ final class PersonalSpaceData {
         result.sort((a,b)->Long.compare(times.get(b.id),times.get(a.id)));
         return result;
     }
+    boolean matchesHistory(PinStore.Pin p,String query){
+        java.util.List<String> texts=new java.util.ArrayList<>();
+        for(ChatMessage m:savedMessages(p))texts.add(archive.displayText(p.id,m));
+        return MessageLogic.matchesHistory(query,p.label(),texts);
+    }
     void hideHistory(Context context,PinStore.Pin p,java.util.Collection<ChatMessage> raw){
         deletedMessages.hide("favorite:"+p.id,raw);
         // Keep deleted messages hidden if Android republishes the same active notification.
