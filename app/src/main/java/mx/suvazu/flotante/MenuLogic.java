@@ -2,9 +2,9 @@ package mx.suvazu.flotante;
 import java.util.*;
 /** Stable tool IDs keep preferences valid when tools are added. */
 public final class MenuLogic {
-    public static final String[] IDS={"chrono","timer","calc","notes","lamp","reminders","apps","capture","settings"};
-    public static final String[] LABELS={"Cronómetro","Temporizador","Calculadora","Notas","Lámpara","Recordatorios","Accesos directos","Captura y video","Ajustes"};
-    public static final String[] SYMBOLS={"◴","⌛","▦","▤","☀","♧","▣","▧","⚙"};
+    public static final String[] IDS={"chrono","timer","calc","notes","lamp","reminders","capture","settings"};
+    public static final String[] LABELS={"Cronómetro","Temporizador","Calculadora","Notas","Lámpara","Recordatorios","Captura y video","Ajustes"};
+    public static final String[] SYMBOLS={"◴","⌛","▦","▤","☀","♧","▧","⚙"};
     public static List<String> order(String saved){
         LinkedHashSet<String> result=new LinkedHashSet<>();List<String> valid=Arrays.asList(IDS);
         if(saved!=null)for(String id:saved.split(","))if(valid.contains(id))result.add(id);

@@ -3,7 +3,16 @@ package mx.suvazu.flotante;
 public class PanelLogicTest {
     static void expect(boolean valid,String message) { if(!valid) throw new AssertionError(message); }
     public static void main(String[] args) {
-        expect(MenuLogic.order("timer,chrono,wrong,timer").size()==9,"menu migration keeps tools without duplicates");
+        expect(MenuLogic.order("timer,chrono,wrong,timer").size()==8,"menu migration keeps tools without duplicates");
+        ChatMessage deleted=new ChatMessage("old","Cliente","Hola",1000,ChatMessage.IN,false);
+        ChatMessage restored=new ChatMessage("new","Cliente","Hola",1000,ChatMessage.IN,false);
+        ChatMessage later=new ChatMessage("later","Cliente","Hola",2000,ChatMessage.IN,false);
+        expect(ChatMessage.deletionFingerprint("chat1",deleted).equals(ChatMessage.deletionFingerprint("chat1",restored)),"deletion survives recalculated id");
+        expect(!ChatMessage.deletionFingerprint("chat1",deleted).equals(ChatMessage.deletionFingerprint("chat1",later)),"new identical messages allowed");
+        expect(!ChatMessage.deletionFingerprint("chat1",deleted).equals(ChatMessage.deletionFingerprint("chat2",deleted)),"deletion scoped to recipient");
+        expect(!MenuLogic.order("apps,chrono").contains("apps"),"apps moved to separate column");
+        expect(MessageLogic.sameConversation("wa|shortcut:c","old","Nombre","wa|shortcut:c","new","Nombre"),"stable shortcut survives replacement");
+        expect(!MessageLogic.sameConversation("wa|key:old","old","Nombre","wa|key:new","new","Nombre"),"never identify different recipients by name");
         expect(MenuLogic.order("timer,chrono").get(0).equals("timer"),"saved order");
         expect(!MenuLogic.hidden("settings,calc").contains("settings"),"settings always accessible");
         expect(MenuLogic.hidden("settings,calc").contains("calc"),"chosen tools hidden");

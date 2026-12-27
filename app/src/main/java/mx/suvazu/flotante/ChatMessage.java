@@ -22,6 +22,7 @@ final class ChatMessage {
         if(selfKnown&&(!hasSender||sameSelfIdentity))return OUT;
         return hasSender&&named&&!ambiguousSelfName?IN:UNKNOWN;
     }
+    static String deletionFingerprint(String scope,ChatMessage m){return digest(scope+"|stable|"+m.time+"|"+m.sender+"|"+m.text);}
     static boolean replyEcho(ChatMessage pending,ChatMessage notification){
         return pending.handedOff&&pending.direction==OUT&&notification.direction==OUT&&pending.text.equals(notification.text)&&Math.abs(pending.time-notification.time)<=120000;
     }

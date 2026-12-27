@@ -11,6 +11,10 @@ final class MessageLogic {
     static boolean sameRecipient(String expectedId,String expectedKey,String expectedTitle,String currentId,String currentKey,String currentTitle){
         return Objects.equals(expectedId,currentId)&&Objects.equals(expectedKey,currentKey)&&Objects.equals(expectedTitle,currentTitle);
     }
+    /** A stable, package-scoped Android shortcut can survive notification replacement. No name-only matching. */
+    static boolean sameConversation(String id,String key,String title,String otherId,String otherKey,String otherTitle){
+        return sameRecipient(id,key,title,otherId,otherKey,otherTitle)||(id!=null&&id.contains("|shortcut:")&&id.equals(otherId));
+    }
     static boolean timeShortcut(boolean showing,boolean running,boolean alert){return showing||running||alert;}
     static String[] defaults(){return new String[]{"Confirmado.","Voy en camino.","Pedido recolectado.","He llegado."};}
 }

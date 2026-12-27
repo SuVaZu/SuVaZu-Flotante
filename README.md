@@ -1,3 +1,10 @@
+# FLAY 1.9 — Tu plataforma de trabajo
+
+- Menú amplio (aproximadamente media altura de la pantalla), con herramientas y columna independiente de apps seleccionadas si hay alguna. Ajustes permite elegir y ordenar los accesos; se conservan las selecciones previas.
+- Chats estables ante desaparición temporal de avisos: se mantienen en memoria las vistas previas observadas y borradores de sesiones abiertas; el envío se desactiva cuando no hay aviso válido. El bloqueo de pantalla o la revocación de permisos borra las vistas previas de sesión. No hay acceso al historial completo de WhatsApp.
+- Selección múltiple por presión larga y toques, acciones en bloque de copiar, enviar a nota y borrar localmente. Se conservan identificadores de mensajes eliminados, sin texto plano, para filtrar nuevas publicaciones reconocibles por Android; si el aviso no identifica un mensaje de forma estable no se puede garantizar que sea el mismo.
+- Respuestas rápidas integradas encima del compositor: un toque inserta texto editable; los archivos se comparten expresamente por Android. Si no hay respuestas se muestra un aviso.
+
 # FLAY 1.8 — Tu plataforma de trabajo
 
 - Conversaciones a pantalla completa: encabezado azul petróleo, contacto en dorado, burbujas ajustadas, fechas, compositor claro y atajos de respuesta y envío.
