@@ -425,7 +425,15 @@ public class OverlayService extends Service {
                 super.onMeasure(w,View.MeasureSpec.makeMeasureSpec(limit,fullWindow?View.MeasureSpec.EXACTLY:View.MeasureSpec.AT_MOST));
             }
         };
-        quickNoteContent=new LinearLayout(this);quickNoteContent.setOrientation(LinearLayout.VERTICAL);
+        quickNoteContent=new LinearLayout(this){
+            @Override protected void onMeasure(int w,int h){
+                // ScrollView measures its direct child with UNSPECIFIED height.
+                // Respect the fixed note body so weighted text retains its viewport.
+                int fixed=getLayoutParams()==null?-2:getLayoutParams().height;
+                if(fixed>=0)h=View.MeasureSpec.makeMeasureSpec(fixed,View.MeasureSpec.EXACTLY);
+                super.onMeasure(w,h);
+            }
+        };quickNoteContent.setOrientation(LinearLayout.VERTICAL);
         quickNoteScroll.addView(quickNoteContent,new ScrollView.LayoutParams(-1,-2));
         quickNoteScroll.setVisibility(View.GONE);
         panel.addView(quickNoteScroll,new LinearLayout.LayoutParams(-1,-2));
