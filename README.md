@@ -1,3 +1,11 @@
+# FLAY 2.5 Normal — Paneles de trabajo
+
+- Calculadora minimizable: acceso activo con expresión o resultado; cerrar retira el acceso sin borrar el historial.
+- A nota conserva únicamente el resultado numérico, sin etiqueta monetaria ni redondeo adicional.
+- Notas y listado Historial WA/WB a media altura de pantalla, con contenido desplazable y controles compactos.
+- Historial más reciente primero, búsqueda y opciones de registro/borrado; sin filtros ni estados de respuesta. Se mantienen las acciones de conversación.
+- Base 2.4 Normal, derivada de 2.1; sin incorporar 2.2.
+
 # FLAY 2.4 Normal — Herramientas, notas e historial
 
 - Menú compacto de dos columnas, nuevos iconos nativos a color y acceso Historial WA/WB; conserva Mis apps y la organización de herramientas.

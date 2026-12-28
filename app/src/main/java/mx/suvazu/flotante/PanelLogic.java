@@ -59,6 +59,10 @@ public final class PanelLogic {
         int limit=Math.max(302,scaled(302,size));
         return compact?Math.min(limit,head+actions):Math.min(limit,Math.max(head,actions+14));
     }
+    /** Half of the usable screen including header, with a small-screen safety floor. */
+    public static int halfBodyHeight(int screen,int chrome,int minimum,int available){
+        return Math.max(0,Math.min(available,Math.max(minimum,screen/2-chrome)));
+    }
     public static int firstFree(boolean selected1,boolean running1,boolean overdue1,boolean selected2,boolean running2,boolean overdue2){
         if(!selected1&&!running1&&!overdue1)return 0;
         if(!selected2&&!running2&&!overdue2)return 1;

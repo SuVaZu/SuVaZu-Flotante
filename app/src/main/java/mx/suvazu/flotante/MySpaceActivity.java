@@ -31,7 +31,6 @@ public final class MySpaceActivity extends Activity {
     private LinearLayout root;
     private int page=HOME,noteIndex=0,visibleLimit=40;
     private String selectedPin="";
-    private int messageHistoryFilter;
     private String historySearch="";
     private boolean noteEditing;
     private final Set<String> selectedHistory=new LinkedHashSet<>();
@@ -123,7 +122,7 @@ public final class MySpaceActivity extends Activity {
     private void showHome(){
         screen("Mi espacio","");
         link("▤","Respuestas rápidas",library.load().size()+" guardadas · texto y archivos",()->startActivity(new Intent(this,ReplyLibraryActivity.class)));
-        link("≡","Historial de mensajes",data.historyEntries(0).size()+" conversaciones",()->go(FAVORITES));
+        link("≡","Historial de mensajes",data.historyEntries().size()+" conversaciones",()->go(FAVORITES));
         int total=0;for(NotesStore.Note n:data.notes.notes)if(NoteLogic.hasText(n.text))total++;
         link("✎","Notas",total+" guardadas · "+data.notes.activeIndices().size()+" activas",()->go(NOTES));
         link("≡","Historial de calculadora",data.history.entries.size()+" operaciones",()->go(CALCULATIONS));
@@ -178,26 +177,28 @@ public final class MySpaceActivity extends Activity {
     private void showFavorites(){
         screen("Historial de mensajes","");
         if(!WhatsAppNotifications.unlocked(this)){empty("Desbloquea el dispositivo para consultar el historial.");return;}
-        CheckBox keep=new CheckBox(this);keep.setText("Guardar historial local");keep.setTextColor(WHITE);keep.setButtonTintList(ColorStateList.valueOf(GREEN));
-        keep.setChecked(data.archive.enabled());root.addView(keep);root.addView(text("Registra avisos de WA/WB y respuestas de FLAY mientras el flotante esté activo y desbloqueado.",13,MUTED,false));
-        keep.setOnCheckedChangeListener((v,on)->{
-            getSharedPreferences("flotante",MODE_PRIVATE).edit().putBoolean(ChatArchive.ENABLED,on).apply();
-            if(on)OverlayService.captureAvailable(WhatsAppNotifications.snapshot(this));render();
+        LinearLayout searchRow=row();root.addView(searchRow);
+        EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(WHITE);search.setHintTextColor(MUTED);search.setHint("Buscar contacto o mensaje");search.setText(historySearch);
+        searchRow.addView(search,new LinearLayout.LayoutParams(0,-2,1));
+        Button more=button("⋯",FIELD,GOLD,()->{});more.setContentDescription("Opciones del historial");searchRow.addView(more,new LinearLayout.LayoutParams(dp(48),dp(44)));
+        more.setOnClickListener(v->{
+            PopupMenu menu=new PopupMenu(this,more);
+            menu.getMenu().add(data.archive.enabled()?"Desactivar historial local":"Activar historial local").setOnMenuItemClickListener(item->{
+                boolean on=!data.archive.enabled();getSharedPreferences("flotante",MODE_PRIVATE).edit().putBoolean(ChatArchive.ENABLED,on).apply();
+                if(on)OverlayService.captureAvailable(WhatsAppNotifications.snapshot(this));render();return true;
+            });
+            menu.getMenu().add("Borrar todo el historial").setOnMenuItemClickListener(item->{confirm("Borrar historial local","Solo se borrarán los mensajes de FLAY.",()->{data.clearHistory(this);render();});return true;});
+            menu.show();
         });
-        EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(WHITE);search.setHintTextColor(MUTED);search.setHint("Buscar contacto o mensaje");search.setText(historySearch);root.addView(search);
-        LinearLayout searchActions=row();root.addView(searchActions);action(searchActions,"Buscar",FIELD,WHITE,()->{historySearch=search.getText().toString();hideKeyboard();render();});action(searchActions,"Limpiar",FIELD,WHITE,()->{historySearch="";hideKeyboard();render();});
-        LinearLayout filters=row();root.addView(filters);String[] labels={"Todos","Sin respuesta","Respondidos"};
-        for(int i=0;i<labels.length;i++){final int f=i;action(filters,labels[i],messageHistoryFilter==i?TEAL:FIELD,WHITE,()->{messageHistoryFilter=f;render();});}
-        wide(root,"Borrar todo el historial",RED,0xFFFFC6C6,()->confirm("Borrar historial local","Solo se borrarán los mensajes de FLAY.",()->{data.clearHistory(this);render();}));
-        List<PinStore.Pin> entries=data.historyEntries(messageHistoryFilter);
+        LinearLayout searchActions=row();root.addView(searchActions);action(searchActions,"Buscar",FIELD,WHITE,()->{historySearch=search.getText().toString();hideKeyboard();render();});if(!historySearch.isEmpty())action(searchActions,"Limpiar",FIELD,WHITE,()->{historySearch="";hideKeyboard();render();});
+        List<PinStore.Pin> entries=data.historyEntries();
         entries.removeIf(p->!data.matchesHistory(p,historySearch));
-        if(entries.isEmpty()){empty("Todavía no hay mensajes registrados.");return;}
+        if(entries.isEmpty()){empty(!historySearch.isEmpty()?"Sin coincidencias.":data.archive.enabled()?"Todavía no hay mensajes registrados.":"Historial local desactivado. Actívalo desde las opciones.");return;}
         for(PinStore.Pin pin:entries){
             LinearLayout c=card();List<ChatMessage> messages=data.savedMessages(pin);ChatMessage last=messages.get(messages.size()-1);
             c.addView(text(pin.label(),18,WhatsAppNotifications.WA.equals(pin.pkg)?GREEN:0xFF79C8FF,true));
             TextView preview=text(data.archive.displayText(pin.id,last),15,WHITE,false);preview.setMaxLines(2);c.addView(preview);
-            boolean replied=MessageLogic.historyResponded(messages);
-            c.addView(text(date.format(new Date(last.time))+" · "+(replied?"Respuesta registrada":"Sin respuesta registrada"),12,replied?GREEN:MUTED,false));
+            c.addView(text(date.format(new Date(last.time)),12,MUTED,false));
             LinearLayout r=row();c.addView(r);
             action(r,"Historial",FIELD,WHITE,()->{selectedPin=pin.id;go(CHAT);});
             action(r,"Abrir chat",FIELD,WHITE,()->{

@@ -28,12 +28,12 @@ final class PersonalSpaceData {
         }
         return result;
     }
-    java.util.List<PinStore.Pin> historyEntries(int filter){
+    java.util.List<PinStore.Pin> historyEntries(){
         java.util.ArrayList<PinStore.Pin> result=new java.util.ArrayList<>();
         java.util.Map<String,Long> times=new java.util.HashMap<>();
         for(PinStore.Pin p:pins.all){
             java.util.List<ChatMessage> messages=savedMessages(p);
-            if(messages.isEmpty()||!MessageLogic.historyFilter(messages,filter))continue;
+            if(messages.isEmpty())continue;
             result.add(p);times.put(p.id,messages.get(messages.size()-1).time);
         }
         result.sort((a,b)->Long.compare(times.get(b.id),times.get(a.id)));

@@ -5,8 +5,6 @@ import android.text.*;
 import android.text.method.DigitsKeyListener;
 import android.content.pm.PackageManager;
 import android.view.inputmethod.InputMethodManager;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import android.content.*;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -105,7 +103,7 @@ public class OverlayService extends Service {
     private CalculationHistory history;
     private int historyLimit=40;
     private boolean historyClearConfirm;
-    private int messageHistoryFilter;
+    
     private boolean messageHistoryClear;
     private final java.util.LinkedHashMap<String,Button> shortcutButtons=new java.util.LinkedHashMap<>();
     private final java.util.Map<String,String> reviewed=new java.util.HashMap<>();
@@ -125,7 +123,7 @@ public class OverlayService extends Service {
     private NotesStore notes;
     private TorchController torch;
     private String calc="";
-    private boolean calcEvaluated;
+    private boolean calcEvaluated,calcActive;
     private TextView calcDisplay;
     private boolean closeRequested;
     private ScrollView bodyScroll;
@@ -691,6 +689,7 @@ public class OverlayService extends Service {
         for(int i=0;i<2;i++)if(MessageLogic.timeShortcut(showing[i],running[i],false))list.put("t:"+i,miniTitle(i));
         for(int i=0;i<2;i++)if(MessageLogic.timeShortcut(showing[i+2],timerRunning[i],timerAlert[i]))list.put("t:"+(i+2),miniTitle(i+2));
         for(int id:notes.activeIndices())list.put("n:"+id,"▤ "+(id+1));
+        if(calcActive)list.put("c:calc","▦ "+PanelLogic.shortTitle(calc,"0"));
         int wa=0,wb=0;
         if(WhatsAppNotifications.unlocked(this))for(PinStore.Pin p:pins.all){
             WhatsAppNotifications.Conversation live=pins.live(this,p);
@@ -711,6 +710,7 @@ public class OverlayService extends Service {
         return list;
     }
     private String shortcutSelected(){
+        if(!menuOpen&&!quickNoteOpen&&visibleUtility()==1&&calcActive)return "c:calc";
         if(!quickNoteOpen)return "";
         if(quickReminderId!=null)return "r:"+quickReminderId;
         if(quickNoteIndex>=0)return "n:"+quickNoteIndex;
@@ -722,7 +722,7 @@ public class OverlayService extends Service {
     private int scaled(int value){return PanelLogic.scaled(value,displaySize);}
     private int activeChipWidth(java.util.Map<String,String> list){
         int width=0;
-        for(String key:list.keySet())width+=scaled(key.startsWith("t:")?93:(key.startsWith("p:")||key.startsWith("r:")||key.startsWith("v:")||key.startsWith("h:"))?106:51)+scaled(3);
+        for(String key:list.keySet())width+=scaled(key.startsWith("t:")?93:(key.startsWith("p:")||key.startsWith("r:")||key.startsWith("v:")||key.startsWith("h:")||key.startsWith("c:"))?106:51)+scaled(3);
         return width;
     }
     private String shortcutState(java.util.Map<String,String> list){return displaySize+":"+list.toString();}
@@ -744,6 +744,18 @@ public class OverlayService extends Service {
         // Normal's active row is separate; mini's row is already inside the header.
         int actions=compact?0:visibleHeight(activeRow);
         return Math.max(dp(80),screenHeight()-head-actions-visibleHeight(noticeRow)-visibleHeight(alertPanel)-dp(18));
+    }
+    private int halfBodyHeight(){
+        int head=dp(scaled(43));
+        if(compact)head=Math.max(head,header==null?0:header.getMeasuredHeight());
+        int actions=!compact&&activeRow!=null&&activeRow.getVisibility()==View.VISIBLE?dp(scaled(47)):0;
+        int extra=visibleHeight(noticeRow)+visibleHeight(alertPanel)+dp(18);
+        return PanelLogic.halfBodyHeight(screenHeight(),head+actions+extra,dp(144),availableBodyHeight());
+    }
+    private void setPaneHeight(View pane,int height){
+        if(pane!=null&&pane.getLayoutParams()!=null&&pane.getLayoutParams().height!=height){
+            pane.getLayoutParams().height=height;pane.requestLayout();
+        }
     }
     private int visibleUtility(){return compact&&!miniUtilityOpen?0:utility;}
     private boolean chatExpanded(){return quickNoteOpen&&(quickChatId!=null||quickPinId!=null)&&!pinEditorOpen&&!chatPickerOpen;}
@@ -788,6 +800,10 @@ public class OverlayService extends Service {
         utilityPanel.setVisibility(!menuOpen&&!quickNoteOpen&&shownUtility!=0?View.VISIBLE:View.GONE);
         bodyScroll.setVisibility(!quickNoteOpen&&(menuOpen||shownUtility!=0)?View.VISIBLE:View.GONE);
         quickNoteScroll.setVisibility(quickNoteOpen&&!menuOpen?View.VISIBLE:View.GONE);
+        // Fixed half-screen bodies; only internal content scrolls. Reset on all other tools.
+        boolean halfUtility=!menuOpen&&!quickNoteOpen&&(shownUtility==2||shownUtility==6);
+        setPaneHeight(utilityPanel,halfUtility?halfBodyHeight():-2);
+        setPaneHeight(quickNoteContent,quickNoteOpen&&quickNoteIndex>=0?halfBodyHeight():-2);
         boolean tiny=compact&&!quickNoteOpen&&!menuOpen&&shownUtility==0;
         drag.setImageResource(compact?R.drawable.ic_flay_active:R.drawable.ic_flay_menu);
         panel.setPadding(dp(tiny?2:7),dp(tiny?2:5),dp(tiny?2:7),dp(tiny?2:6));
@@ -832,7 +848,7 @@ public class OverlayService extends Service {
                 button.setTextSize(scaled(timer?16:15));button.setSingleLine(!timer);
                 if(timer){button.setMaxLines(2);button.setGravity(Gravity.CENTER);button.setIncludeFontPadding(false);}
                 button.setAutoSizeTextTypeUniformWithConfiguration(9,scaled(timer?17:15),1,android.util.TypedValue.COMPLEX_UNIT_SP);
-                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(scaled(timer?93:(key.startsWith("p:")||key.startsWith("r:")||key.startsWith("v:")||key.startsWith("h:"))?106:51)),dp(scaled(timer?44:38)));p.leftMargin=dp(scaled(3));
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(scaled(timer?93:(key.startsWith("p:")||key.startsWith("r:")||key.startsWith("v:")||key.startsWith("h:")||key.startsWith("c:"))?106:51)),dp(scaled(timer?44:38)));p.leftMargin=dp(scaled(3));
                 quickNoteButtons.addView(button,p);shortcutButtons.put(key,button);
                 button.setOnClickListener(v->openShortcut(key));
                 if(key.startsWith("t:"))button.setOnLongClickListener(v->{
@@ -852,6 +868,7 @@ public class OverlayService extends Service {
             else if(k.startsWith("r:")){fg=0xFFFFD36B;base=0xFF665431;pulse=true;}
             else if(k.startsWith("v:")){fg=RecordingService.isPaused()?0xFFFFD36B:0xFFFFA2A2;base=0xFF593238;setTextIfChanged(b,(RecordingService.isPaused()?"Ⅱ ":"● ")+RecordingService.time());if(recordingClock!=null)setTextIfChanged(recordingClock,RecordingService.time());}
             else if(k.startsWith("n:")){fg=0xFFFFD36B;if(sel)base=0xFF68562F;}
+            else if(k.startsWith("c:")){fg=0xFF90E0AA;base=sel?0xFF2F614F:0xFF285646;}
             else if(k.startsWith("p:")){
                 fg=0xFF90E0AA;base=sel?0xFF2F614F:0xFF314D42;
                 PinStore.Pin p=pins.get(k.substring(2));WhatsAppNotifications.Conversation c=p==null?null:pins.live(this,p);
@@ -904,6 +921,7 @@ public class OverlayService extends Service {
     }
     private void minimizeQuick(){closeQuickContent();applyPanelMode();}
     private void openShortcut(String key){
+        if(key.equals("c:calc")){if(!menuOpen&&!quickNoteOpen&&visibleUtility()==1)minimizeCalculator();else openUtility(1);return;}
         if(key.startsWith("v:")){if(utility==15&&!menuOpen)closeUtility();else openUtility(15);return;}
         if(key.startsWith("b:")){batteryAlert=0;persist();syncAlarms();applyPanelMode();return;}
         if(key.startsWith("a:")){launchPackage(key.substring(2));return;}
@@ -958,8 +976,12 @@ public class OverlayService extends Service {
         edit.setTextColor(quickNoteEditing?0xFF90E0AA:0xFFFFD36B);edit.setContentDescription(quickNoteEditing?"Guardar nota":"Editar nota");
         LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(dp(39),dp(38));ep.rightMargin=dp(3);top.addView(edit,1,ep);
         quickNoteContent.addView(top);
-        if(quickNoteEditing){quickNoteField=createNoteField(note,true);quickNoteContent.addView(quickNoteField,new LinearLayout.LayoutParams(-1,-2));}
-        else quickNoteContent.addView(makeNoteText(note.text),new LinearLayout.LayoutParams(-1,-2));
+        if(quickNoteEditing){
+            quickNoteField=createNoteField(note,true);quickNoteField.setMaxLines(Integer.MAX_VALUE);quickNoteField.setVerticalScrollBarEnabled(true);
+            quickNoteContent.addView(quickNoteField,new LinearLayout.LayoutParams(-1,0,1));
+        }else{
+            ScrollView sc=innerScroll(quickNoteContent);sc.addView(makeNoteText(note.text),new ScrollView.LayoutParams(-1,-2));
+        }
     }
     private void drawQuickTime(int id){
         if(id>=2)quickNoteContent.addView(quickTitle("TEMPORIZADOR "+(id-1),0xFFFFBE76,null));
@@ -1012,37 +1034,63 @@ public class OverlayService extends Service {
         if(c!=null){quickChatId=c.id;reviewed.put(c.id,c.messageRevision);captureAvailable(java.util.Collections.singletonList(c));drawChat(c);}
         else{for(OpenChat r:openChats.values())if(pins.matches(p,r.latest)){c=r.latest;break;}drawConversation(c,p);}
     }
+    private ScrollView innerScroll(LinearLayout parent){
+        ScrollView sc=new ScrollView(this);sc.setFillViewport(false);sc.setVerticalScrollBarEnabled(true);
+        sc.setOnTouchListener((v,event)->{v.getParent().requestDisallowInterceptTouchEvent(event.getActionMasked()==MotionEvent.ACTION_DOWN||event.getActionMasked()==MotionEvent.ACTION_MOVE);return false;});
+        parent.addView(sc,new LinearLayout.LayoutParams(-1,0,1));return sc;
+    }
+    private void historyOptions(View anchor){
+        if(!WhatsAppNotifications.unlocked(this))return;
+        PopupMenu menu=new PopupMenu(this,anchor);
+        menu.getMenu().add("Herramientas").setOnMenuItemClickListener(item->{messageHistoryClear=false;closeUtility();toggleToolsMenu();return true;});
+        menu.getMenu().add(archive.enabled()?"Desactivar historial local":"Activar historial local").setOnMenuItemClickListener(item->{
+            boolean on=!archive.enabled();prefs.edit().putBoolean(ChatArchive.ENABLED,on).apply();
+            if(on)captureAvailable(WhatsAppNotifications.snapshot(this));finishTyping();drawUtility();return true;
+        });
+        menu.getMenu().add("Borrar todo el historial").setOnMenuItemClickListener(item->{messageHistoryClear=true;finishTyping();drawUtility();return true;});
+        menu.show();
+    }
     private void managePins(){
-        addWide(utilityPanel,"‹ Herramientas",()->{messageHistoryClear=false;closeUtility();toggleToolsMenu();});
         if(!WhatsAppNotifications.unlocked(this)){utilityPanel.addView(txt("Desbloquea el dispositivo para consultar el historial.",14,0xFFB9C7D0,false));return;}
         PersonalSpaceData data=PersonalSpaceData.get(this);
-        LinearLayout searchRow=row();utilityPanel.addView(searchRow);
-        EditText search=editText(messageHistorySearch,"Buscar contacto o mensaje",14,1,1);search.setSingleLine(true);
-        searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(43),1));
-        compactAction(searchRow,smallButton("Buscar",()->{messageHistorySearch=search.getText().toString();finishTyping();drawUtility();}),66,42);
-        if(!messageHistorySearch.isEmpty())addWide(utilityPanel,"Limpiar búsqueda",()->{messageHistorySearch="";finishTyping();drawUtility();});
-        LinearLayout filters=row();utilityPanel.addView(filters);
-        String[] labels={"Todos","Sin respuesta","Respondidos"};
-        for(int i=0;i<labels.length;i++){final int f=i;addAction(filters,(messageHistoryFilter==i?"✓ ":"")+labels[i],()->{messageHistoryFilter=f;drawUtility();});}
-        addWide(utilityPanel,messageHistoryClear?"Confirmar borrado local":"Borrar todo el historial",()->{
-            if(!messageHistoryClear){messageHistoryClear=true;drawUtility();return;}
-            if(WhatsAppNotifications.unlocked(this))data.clearHistory(this);
-            messageHistoryClear=false;drawUtility();
-        });
-        if(messageHistoryClear)addWide(utilityPanel,"Cancelar borrado",()->{messageHistoryClear=false;drawUtility();});
-        java.util.List<PinStore.Pin> entries=data.historyEntries(messageHistoryFilter);
+        LinearLayout searchRow=row();searchRow.setGravity(Gravity.CENTER_VERTICAL);utilityPanel.addView(searchRow);
+        EditText search=editText(messageHistorySearch,"Buscar contacto o mensaje",13,1,1);search.setSingleLine(true);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(42),1));
+        Runnable find=()->{messageHistorySearch=search.getText().toString();finishTyping();drawUtility();};
+        search.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){find.run();return true;}return false;});
+        compactAction(searchRow,iconButton(android.R.drawable.ic_menu_search,"Buscar",0xFF90E0AA,0xFF354653,find),38,38);
+        if(!messageHistorySearch.isEmpty())compactAction(searchRow,smallButton("×",()->{messageHistorySearch="";finishTyping();drawUtility();}),34,38);
+        ScrollView sc=innerScroll(utilityPanel);LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);sc.addView(list,new ScrollView.LayoutParams(-1,-2));
+        if(messageHistoryClear){
+            list.addView(txt("¿Borrar todo el historial local?",14,0xFFFFC6C6,true));
+            LinearLayout confirm=row();list.addView(confirm);
+            addAction(confirm,"Cancelar",()->{messageHistoryClear=false;drawUtility();});
+            addAction(confirm,"Borrar",()->{if(WhatsAppNotifications.unlocked(this))data.clearHistory(this);messageHistoryClear=false;drawUtility();});
+        }
+        java.util.List<PinStore.Pin> entries=data.historyEntries();
         entries.removeIf(p->!data.matchesHistory(p,messageHistorySearch));
-        if(entries.isEmpty())utilityPanel.addView(txt(archive.enabled()?"Sin mensajes registrados.":"Activa Guardar historial local en Ajustes para registrar avisos.",14,0xFFB9C7D0,false));
+        if(entries.isEmpty()){
+            String empty=messageHistorySearch.isEmpty()?(archive.enabled()?"Sin mensajes registrados.":"Historial local desactivado."):"Sin coincidencias.";
+            TextView status=txt(empty,14,0xFFB9C7D0,false);status.setPadding(dp(9),dp(18),dp(9),dp(9));list.addView(status);
+            if(!archive.enabled()&&messageHistorySearch.isEmpty())addWide(list,"Activar historial local",()->{prefs.edit().putBoolean(ChatArchive.ENABLED,true).apply();captureAvailable(WhatsAppNotifications.snapshot(this));drawUtility();});
+        }
+        String previousDay="";SimpleDateFormat day=new SimpleDateFormat("dd/MM/yyyy",Locale.getDefault());String today=day.format(new Date());
         for(PinStore.Pin p:entries){
-            java.util.List<ChatMessage> messages=data.savedMessages(p);
-            ChatMessage last=messages.get(messages.size()-1);
-            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(8),dp(7),dp(8),dp(7));card.setBackground(bg(0xFF303F4C,10));
-            card.addView(txt(p.label(),16,WhatsAppNotifications.WA.equals(p.pkg)?0xFF90E0AA:0xFF79C8FF,true));
-            TextView preview=txt(archive.displayText(p.id,last),14,Color.WHITE,false);preview.setMaxLines(2);card.addView(preview);
-            boolean replied=MessageLogic.historyResponded(messages);
-            card.addView(txt(new SimpleDateFormat("dd/MM · HH:mm",Locale.getDefault()).format(new Date(last.time))+" · "+(replied?"Respuesta registrada":"Sin respuesta registrada"),12,replied?0xFF90E0AA:0xFFB9C7D0,false));
-            addWide(card,"Ver historial",()->{setCompact(true);openShortcut("p:"+p.id);});
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.setMargins(0,dp(4),0,dp(4));utilityPanel.addView(card,params);
+            java.util.List<ChatMessage> messages=data.savedMessages(p);if(messages.isEmpty())continue;
+            ChatMessage last=messages.get(messages.size()-1);String date=day.format(new Date(last.time));
+            if(!date.equals(previousDay)){TextView group=txt(date.equals(today)?"Hoy":date,12,0xFFB9C7D0,true);group.setPadding(dp(7),dp(8),0,dp(4));list.addView(group);previousDay=date;}
+            boolean wa=WhatsAppNotifications.WA.equals(p.pkg);int accent=wa?0xFF90E0AA:0xFF79C8FF;
+            LinearLayout card=row();card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(7),dp(8),dp(7),dp(8));card.setBackground(bg(0xFF293946,11));
+            TextView app=txt(p.app(),14,accent,true);app.setGravity(Gravity.CENTER);app.setBackground(bg(wa?0xFF285646:0xFF29495D,10));card.addView(app,new LinearLayout.LayoutParams(dp(42),dp(42)));
+            LinearLayout details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);details.setPadding(dp(8),0,dp(4),0);card.addView(details,new LinearLayout.LayoutParams(0,-2,1));
+            LinearLayout line=row();details.addView(line);
+            TextView name=txt(p.alias,14,Color.WHITE,true);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);line.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+            TextView time=txt(new SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(last.time)),11,0xFFB9C7D0,false);line.addView(time);
+            TextView preview=txt(archive.displayText(p.id,last),13,0xFFC5D1D8,false);preview.setSingleLine(true);preview.setEllipsize(android.text.TextUtils.TruncateAt.END);details.addView(preview);
+            TextView arrow=txt("›",24,0xFFB9C7D0,false);card.addView(arrow,new LinearLayout.LayoutParams(dp(16),-2));
+            card.setContentDescription(p.label()+". "+archive.displayText(p.id,last));card.setOnClickListener(v->{finishTyping();setCompact(true);openShortcut("p:"+p.id);});
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.setMargins(0,dp(2),0,dp(3));list.addView(card,params);
         }
     }
     private void openLibraryManager(){
@@ -1330,7 +1378,7 @@ public class OverlayService extends Service {
                 case "lamp":action=()->{closeUtility();toggleLamp();};break;
                 case "reminders":action=()->openUtility(10);break;
                 case "capture":action=()->openUtility(15);break;
-                case "history":action=()->{messageHistoryClear=false;messageHistoryFilter=0;messageHistorySearch="";openUtility(6);};break;
+                case "history":action=()->{messageHistoryClear=false;messageHistorySearch="";openUtility(6);};break;
                 default:action=()->openUtility(3);
             }
             Button b=toolTile(line,id,MenuLogic.LABELS[i],action);
@@ -1544,11 +1592,15 @@ public class OverlayService extends Service {
         TextView sectionTitle=txt(utility==1?"Calculadora":utility==2?"Notas":utility==4?"Respuestas rápidas":utility==5?"Historial":utility==6?"Historial WA/WB":utility==7?"Cronómetros":utility==8?"Temporizadores":utility==9?"Temporizador":utility==10?"Recordatorios":utility==11?"Accesos directos":utility==12?"Elegir aplicaciones":utility==13?"Organizar herramientas":utility==14?"Archivo guardado":utility==15?"Captura y grabación":"Ajustes",15,0xFFFFD36B,true);
         sectionTitle.setGravity(Gravity.CENTER_VERTICAL);title.addView(sectionTitle,new LinearLayout.LayoutParams(0,dp(34),1));
         if(utility==2){Button plus=smallButton("＋",()->{noteNavigate(notes::add);noteEditing=true;drawUtility();focusField(noteField);});plus.setTextSize(20);plus.setContentDescription("Nueva nota");compactAction(title,plus,36,34);}
-        Button hide=smallButton("✕",this::closeUtility);
+        if(utility==1){Button minimize=smallButton("−",this::minimizeCalculator);minimize.setContentDescription("Minimizar calculadora");compactAction(title,minimize,36,34);}
+        if(utility==6){Button more=smallButton("⋯",()->{});more.setContentDescription("Opciones del historial");more.setOnClickListener(v->historyOptions(more));compactAction(title,more,36,34);}
+        if(utility==2){sectionTitle.setCompoundDrawablesWithIntrinsicBounds(R.drawable.tool_notes,0,0,0);sectionTitle.setCompoundDrawablePadding(dp(6));}
+        Button hide=smallButton("✕",()->{if(utility==1||utility==5)calcActive=false;closeUtility();});
         hide.setTextSize(17);hide.setContentDescription("Cerrar apartado");compactAction(title,hide,36,34);utilityPanel.addView(title);
         if(utility==1)drawCalculator();else if(utility==2)drawNotes();else if(utility==4)drawReplySelection(utilityPanel,false);else if(utility==5)drawHistory();else if(utility==6)managePins();else if(utility==3)drawSettings();else if(utility==9)drawLaunchTimer();else if(utility==10)drawReminders();else if(utility==11||utility==12)drawFavoriteApps(utility==12);else if(utility==13)drawOrganizeTools();else if(utility==14)drawCaptureResult();else if(utility==15)drawCaptureMenu();
         applyPanelMode();
     }
+    private void minimizeCalculator(){calcActive=true;closeUtility();}
     private void closeUtility(){
         finishTyping();if(editing>=0)closeEditor();closeQuickContent();menuOpen=false;launchTimerSlot=-1;utility=0;miniUtilityOpen=false;noteEditing=false;drawUtility();
     }
@@ -1605,19 +1657,15 @@ public class OverlayService extends Service {
         addAction(actions,"Copiar",()->{String result=calcResult();if(result!=null)copy(result);});
         addAction(actions,"A nota",()->{
             String result=calcResult();if(result==null)return;
-            try {
-                BigDecimal money=new BigDecimal(result);
-                if(money.signum()<0) {toast("Introduce un importe positivo");return;}
-                NotesStore.Note n=notes.get();
-                notes.update(n,NoteLogic.append(n.text,"Cobrar: $"+money.setScale(2,RoundingMode.HALF_UP).toPlainString()),true);
-                utility=2;noteEditing=false;drawUtility();
-            }catch(NumberFormatException e){toast("Importe inválido");}
+            NotesStore.Note n=notes.get();
+            notes.update(n,NoteLogic.append(n.text,result),true);
+            calcActive=true;utility=2;noteEditing=false;drawUtility();
         });
     }
     private String calcResult(){
         try {String expression=calc.isEmpty()?"0":calc;String result=CalculatorLogic.evaluate(expression);
             if(!calcEvaluated&&!calc.isEmpty())history.record(expression,result);
-            calc=result;calcEvaluated=true;if(calcDisplay!=null)calcDisplay.setText(calc);return calc;}
+            calc=result;calcEvaluated=true;if(calcDisplay!=null)calcDisplay.setText(calc);if(calcActive)applyPanelMode();return calc;}
         catch(RuntimeException e){toast("Operación no válida");return null;}
     }
     private void drawHistory(){
@@ -1653,7 +1701,7 @@ public class OverlayService extends Service {
             calcEvaluated=false;
             if(calc.length()<80)calc+=key;
         }
-        calcDisplay.setText(calc.isEmpty()?"0":calc);
+        calcDisplay.setText(calc.isEmpty()?"0":calc);if(calcActive)applyPanelMode();
     }
     private void copy(String text){
         ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("FLAY",text));toast("Copiado");
@@ -1734,26 +1782,31 @@ public class OverlayService extends Service {
         TextView where=txt("Nota "+(notes.index+1)+"/"+notes.notes.size(),13,0xFFC5D1D8,true);where.setGravity(Gravity.CENTER);
         nav.addView(where,new LinearLayout.LayoutParams(0,dp(35),1));
         Button next=smallButton("›",()->noteNavigate(()->notes.next(1)));next.setTextSize(22);next.setContentDescription("Nota siguiente");next.setEnabled(notes.index+1<notes.notes.size());compactAction(nav,next,36,33);
-        addWide(utilityPanel,noteEditing?"✓ Guardar":"✎ Editar",()->{
-            finishTyping();noteEditing=!noteEditing;drawUtility();if(noteEditing)focusField(noteField);
-        });
-        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(4);np.bottomMargin=dp(5);
-        if(noteEditing){noteField=createNoteField(note,false);utilityPanel.addView(noteField,np);}
-        else{noteView=makeNoteText(note.text.isEmpty()?"Nota vacía":note.text);noteView.setMinHeight(dp(100));utilityPanel.addView(noteView,np);}
+        LinearLayout paper=new LinearLayout(this);paper.setOrientation(LinearLayout.VERTICAL);paper.setBackground(bg(0xFF152028,14));paper.setPadding(dp(5),dp(3),dp(5),dp(4));
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,0,1);np.topMargin=dp(5);np.bottomMargin=dp(5);utilityPanel.addView(paper,np);
+        LinearLayout controls=row();controls.setGravity(Gravity.CENTER_VERTICAL);paper.addView(controls);
+        TextView hint=txt(noteEditing?"Editando":"Lectura",12,noteEditing?0xFF90E0AA:0xFFB9C7D0,true);hint.setPadding(dp(7),0,0,0);controls.addView(hint,new LinearLayout.LayoutParams(0,dp(32),1));hint.setGravity(Gravity.CENTER_VERTICAL);
+        Button edit=smallButton(noteEditing?"✓ Guardar":"✎",()->{finishTyping();noteEditing=!noteEditing;drawUtility();if(noteEditing)focusField(noteField);});
+        edit.setContentDescription(noteEditing?"Guardar nota":"Editar nota");edit.setTextColor(noteEditing?0xFF90E0AA:0xFFFFD36B);compactAction(controls,edit,noteEditing?86:38,34);
+        if(noteEditing){
+            noteField=createNoteField(note,false);noteField.setMinLines(1);noteField.setMaxLines(Integer.MAX_VALUE);noteField.setVerticalScrollBarEnabled(true);paper.addView(noteField,new LinearLayout.LayoutParams(-1,0,1));
+        }else{
+            ScrollView sc=innerScroll(paper);noteView=makeNoteText(note.text.isEmpty()?"Nota vacía":note.text);sc.addView(noteView,new ScrollView.LayoutParams(-1,-2));
+        }
         LinearLayout font=row();font.setGravity(Gravity.CENTER_VERTICAL);utilityPanel.addView(font);
         pinButton=smallButton("",()->{finishTyping();notes.toggleActive();updatePinButton();});
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(0,dp(37),1);pp.setMargins(dp(2),dp(2),dp(3),dp(2));font.addView(pinButton,pp);updatePinButton();
         Button smaller=smallButton("A−",()->changeNoteFont(-2));smaller.setContentDescription("Reducir letra");compactAction(font,smaller,36,37);
         Button larger=smallButton("A+",()->changeNoteFont(2));larger.setContentDescription("Aumentar letra");compactAction(font,larger,36,37);
-        compactAction(font,iconButton(R.drawable.ic_copy,"Copiar nota",Color.WHITE,0xFF3A4855,()->{if(NoteLogic.hasText(note.text))copy(note.text);else toast("Nota vacía");}),36,37);
-        compactAction(font,iconButton(R.drawable.ic_trash,"Borrar nota",0xFFFF8A80,0xFF54343B,()->{finishTyping();noteDeleteConfirm=true;drawUtility();}),36,37);
-        if(noteDeleteConfirm){
-            TextView confirm=txt("¿Borrar esta nota?",13,0xFFFFC6C6,true);confirm.setPadding(dp(3),dp(7),0,0);utilityPanel.addView(confirm);
-            LinearLayout actions=row();utilityPanel.addView(actions);
-            addAction(actions,"Cancelar",()->{noteDeleteConfirm=false;drawUtility();});
-            Button delete=smallButton("Borrar",()->{finishTyping();notes.delete();noteDeleteConfirm=false;drawUtility();});delete.setBackground(bg(0xFF54343B,8));delete.setTextColor(0xFFFFC6C6);
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(41),1);p.setMargins(dp(2),dp(2),dp(2),dp(2));actions.addView(delete,p);
-        }
+        compactAction(font,iconButton(R.drawable.ic_copy,"Copiar nota",0xFF79C8FF,0xFF3A4855,()->{if(NoteLogic.hasText(note.text))copy(note.text);else toast("Nota vacía");}),36,37);
+        compactAction(font,iconButton(R.drawable.ic_trash,"Borrar nota",0xFFFF8A80,0xFF54343B,()->{finishTyping();confirmDeleteNote(note);}),36,37);
+    }
+    private void confirmDeleteNote(NotesStore.Note note){
+        try{
+            AlertDialog dialog=new AlertDialog.Builder(new ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("Borrar nota").setMessage("¿Eliminar esta nota de FLAY?").setNegativeButton("Cancelar",null).setPositiveButton("Borrar",(a,b)->{
+                int index=notes.notes.indexOf(note);if(index>=0){notes.index=index;notes.delete();noteEditing=false;drawUtility();}
+            }).create();dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);dialog.show();
+        }catch(RuntimeException e){toast("No se pudo abrir la confirmación");}
     }
     private void changeNoteFont(int delta){
         notes.font(delta);
@@ -1786,7 +1839,7 @@ public class OverlayService extends Service {
             prefs.edit().putBoolean(WhatsAppNotifications.PREVIEW,on).apply();reviewed.clear();
             WhatsAppNotifications.maintain(this,true);refreshNotices();refreshCompact();
         });
-        addWide(utilityPanel,"Historial",()->{finishTyping();messageHistoryClear=false;messageHistoryFilter=0;utility=6;drawUtility();});
+        addWide(utilityPanel,"Historial",()->{finishTyping();messageHistoryClear=false;utility=6;drawUtility();});
         addWide(utilityPanel,"Respuestas rápidas",()->{finishTyping();utility=4;drawUtility();});
         CheckBox keep=new CheckBox(this);keep.setText("Guardar historial local");keep.setTextColor(Color.WHITE);keep.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFF90E0AA));keep.setChecked(archive.enabled());utilityPanel.addView(keep);
         utilityPanel.addView(txt("Guarda avisos y respuestas con FLAY activo y desbloqueado.",12,0xFFB9C7D0,false));
