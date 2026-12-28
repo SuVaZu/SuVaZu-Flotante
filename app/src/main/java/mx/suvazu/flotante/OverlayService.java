@@ -113,7 +113,9 @@ public class OverlayService extends Service {
     private Button sendReplyButton;
     private ScrollView quickNoteScroll;
     private LinearLayout quickNoteContent;
-    private EditText noteField;
+    private EditText noteField,noteTitleField;
+    private boolean noteDetail;
+    private String noteSearch="";
     private TextView noteView;
     private boolean compact, miniUtilityOpen, quickNoteOpen, notesTyping, noteEditing, noteDeleteConfirm, quickNoteEditing;
     private int utility=0; // 1 calculator, 2 notes, 3 settings, 7 chronometers, 8 timers, 9 quick timer selector
@@ -976,7 +978,7 @@ public class OverlayService extends Service {
         NotesStore.Note note=notes.notes.get(quickNoteIndex);
         final int id=quickNoteIndex;
         quickNoteContent.removeAllViews();quickNoteField=null;
-        LinearLayout top=quickTitle("NOTA "+(id+1),0xFFFFD36B,()->{notes.finalizeNote(id);minimizeQuick();});
+        LinearLayout top=quickTitle(note.label(),0xFFFFD36B,()->{notes.finalizeNote(id);minimizeQuick();});
         Button edit=smallButton(quickNoteEditing?"✓":"✎",()->{
             finishTyping();quickNoteEditing=!quickNoteEditing;drawQuickNote();applyPanelMode();
             if(quickNoteEditing)focusField(quickNoteField);
@@ -988,7 +990,7 @@ public class OverlayService extends Service {
             quickNoteField=createNoteField(note,true);quickNoteField.setMaxLines(Integer.MAX_VALUE);quickNoteField.setVerticalScrollBarEnabled(true);
             quickNoteContent.addView(quickNoteField,new LinearLayout.LayoutParams(-1,0,1));
         }else{
-            ScrollView sc=innerScroll(quickNoteContent);sc.addView(makeNoteText(note.text),new ScrollView.LayoutParams(-1,-2));
+            ScrollView sc=innerScroll(quickNoteContent);sc.addView(makeNoteText(note.text.isEmpty()?note.label():note.text),new ScrollView.LayoutParams(-1,-2));
         }
     }
     private void drawQuickTime(int id){
@@ -1201,7 +1203,7 @@ public class OverlayService extends Service {
         java.util.ArrayList<ChatMessage> out=new java.util.ArrayList<>();
         for(MessageMerge.Group g:messageGroups())out.add(g.display);return out;
     }
-    private void saveNoteText(String text){if(text.trim().isEmpty())return;notes.add();notes.update(notes.get(),text,true);toast("Guardado como nota "+(notes.index+1));applyPanelMode();}
+    private void saveNoteText(String text){if(text.trim().isEmpty())return;notes.addSaved(text);toast("Guardado como nota "+(notes.index+1));applyPanelMode();}
     private java.util.List<ChatMessage> selectedMessages(){
         java.util.ArrayList<ChatMessage> selected=new java.util.ArrayList<>();for(ChatMessage m:visibleMessages())if(selectedMessageIds.contains(m.id))selected.add(m);return selected;
     }
@@ -1588,18 +1590,24 @@ public class OverlayService extends Service {
         finishTyping(); if(editing>=0)closeEditor();
         closeQuickContent();miniUtilityOpen=compact;
         menuOpen=false; toolsMenu.setVisibility(View.GONE);
-        utility=n;noteDeleteConfirm=false;noteEditing=false;drawUtility();
+        utility=n;noteDeleteConfirm=false;noteEditing=false;if(n==2)noteDetail=false;drawUtility();
         bodyScroll.smoothScrollTo(0,0);
     }
     private void drawUtility() {
-        utilityPanel.removeAllViews(); recordingClock=null; noticeStatus=null;reconnectButton=null; calcDisplay=null; noteField=null;noteView=null;pinButton=null;
+        utilityPanel.removeAllViews(); recordingClock=null; noticeStatus=null;reconnectButton=null; calcDisplay=null; noteField=null;noteTitleField=null;noteView=null;pinButton=null;
         utilityPanel.setVisibility(utility==0?View.GONE:View.VISIBLE);
         if(utility==0){applyPanelMode();return;}
         utilityPanel.setPadding(dp(3),dp(2),dp(3),dp(3));
         LinearLayout title=row();title.setGravity(Gravity.CENTER_VERTICAL);
-        TextView sectionTitle=txt(utility==1?"Calculadora":utility==2?"Notas":utility==4?"Respuestas rápidas":utility==5?"Historial":utility==6?"Historial WA/WB":utility==7?"Cronómetros":utility==8?"Temporizadores":utility==9?"Temporizador":utility==10?"Recordatorios":utility==11?"Accesos directos":utility==12?"Elegir aplicaciones":utility==13?"Organizar herramientas":utility==14?"Archivo guardado":utility==15?"Captura y grabación":"Ajustes",15,0xFFFFD36B,true);
+        TextView sectionTitle=txt(utility==1?"Calculadora":utility==2?"Bloc de notas":utility==4?"Respuestas rápidas":utility==5?"Historial":utility==6?"Historial WA/WB":utility==7?"Cronómetros":utility==8?"Temporizadores":utility==9?"Temporizador":utility==10?"Recordatorios":utility==11?"Accesos directos":utility==12?"Elegir aplicaciones":utility==13?"Organizar herramientas":utility==14?"Archivo guardado":utility==15?"Captura y grabación":"Ajustes",15,0xFFFFD36B,true);
         sectionTitle.setGravity(Gravity.CENTER_VERTICAL);title.addView(sectionTitle,new LinearLayout.LayoutParams(0,dp(34),1));
-        if(utility==2){Button plus=smallButton("＋",()->{noteNavigate(notes::add);noteEditing=true;drawUtility();focusField(noteField);});plus.setTextSize(20);plus.setContentDescription("Nueva nota");compactAction(title,plus,36,34);}
+        if(utility==2){
+            if(noteDetail){
+                Button back=smallButton("‹",()->{finishTyping();noteDetail=false;noteEditing=false;drawUtility();});back.setContentDescription("Volver al bloc");back.setTextSize(22);compactAction(title,back,36,34);
+            }else{
+                Button plus=smallButton("＋",()->{finishTyping();notes.add();noteDetail=true;noteEditing=true;drawUtility();focusField(noteTitleField);});plus.setTextSize(20);plus.setContentDescription("Nueva nota");compactAction(title,plus,36,34);
+            }
+        }
         if(utility==1){Button minimize=smallButton("−",this::minimizeCalculator);minimize.setContentDescription("Minimizar calculadora");compactAction(title,minimize,36,34);}
         if(utility==6){Button more=smallButton("⋯",()->{});more.setContentDescription("Opciones del historial");more.setOnClickListener(v->historyOptions(more));compactAction(title,more,36,34);}
         if(utility==2){sectionTitle.setCompoundDrawablesWithIntrinsicBounds(R.drawable.tool_notes,0,0,0);sectionTitle.setCompoundDrawablePadding(dp(6));}
@@ -1665,9 +1673,8 @@ public class OverlayService extends Service {
         addAction(actions,"Copiar",()->{String result=calcResult();if(result!=null)copy(result);});
         addAction(actions,"A nota",()->{
             String result=calcResult();if(result==null)return;
-            NotesStore.Note n=notes.get();
-            notes.update(n,NoteLogic.append(n.text,result),true);
-            calcActive=true;utility=2;noteEditing=false;drawUtility();
+            notes.addSaved(result);
+            calcActive=true;utility=2;noteDetail=true;noteEditing=false;drawUtility();
         });
     }
     private String calcResult(){
@@ -1767,52 +1774,89 @@ public class OverlayService extends Service {
         EditText field=editText(note.text,"Editar o pegar",notes.fontSize,quick?1:5,12);
         field.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){notes.update(note,s.toString(),false);updatePinButton();}
+            public void onTextChanged(CharSequence s,int start,int before,int count){notes.update(note,s.toString());updatePinButton();}
             public void afterTextChanged(Editable e){}
         });
         return field;
     }
-    private void noteNavigate(Runnable operation){
-        finishTyping();noteEditing=false;noteDeleteConfirm=false;operation.run();drawUtility();
-    }
     private void updatePinButton(){
         if(pinButton==null)return;
-        boolean pinned=notes.activeAt(notes.index)!=null;
-        pinButton.setText(pinned?"✓ Activa":"Activar");
-        pinButton.setTextColor(pinned?0xFFFFD36B:Color.WHITE);
-        pinButton.setBackground(bg(pinned?0xFF68562F:0xFF3A4855,8));
-        pinButton.setEnabled(NoteLogic.hasText(notes.get().text));
+        NotesStore.Note note=notes.get();
+        pinButton.setText(note.active?"✓ Flotante":"Activar");
+        pinButton.setTextColor(note.active?0xFFFFD36B:Color.WHITE);
+        pinButton.setBackground(bg(note.active?0xFF68562F:0xFF3A4855,8));
+        pinButton.setEnabled(note.hasContent());
     }
     private void drawNotes(){
+        if(!noteDetail){drawNoteList();return;}
         NotesStore.Note note=notes.get();
-        LinearLayout nav=row();nav.setGravity(Gravity.CENTER_VERTICAL);utilityPanel.addView(nav);
-        Button prev=smallButton("‹",()->noteNavigate(()->notes.next(-1)));prev.setTextSize(22);prev.setContentDescription("Nota anterior");prev.setEnabled(notes.index>0);compactAction(nav,prev,36,33);
-        TextView where=txt("Nota "+(notes.index+1)+"/"+notes.notes.size(),13,0xFFC5D1D8,true);where.setGravity(Gravity.CENTER);
-        nav.addView(where,new LinearLayout.LayoutParams(0,dp(35),1));
-        Button next=smallButton("›",()->noteNavigate(()->notes.next(1)));next.setTextSize(22);next.setContentDescription("Nota siguiente");next.setEnabled(notes.index+1<notes.notes.size());compactAction(nav,next,36,33);
-        LinearLayout paper=new LinearLayout(this);paper.setOrientation(LinearLayout.VERTICAL);paper.setBackground(bg(0xFF152028,14));paper.setPadding(dp(5),dp(3),dp(5),dp(4));
+        LinearLayout paper=new LinearLayout(this);paper.setOrientation(LinearLayout.VERTICAL);paper.setBackground(bg(0xFF152028,14));paper.setPadding(dp(8),dp(5),dp(8),dp(5));
         LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,0,1);np.topMargin=dp(5);np.bottomMargin=dp(5);utilityPanel.addView(paper,np);
         LinearLayout controls=row();controls.setGravity(Gravity.CENTER_VERTICAL);paper.addView(controls);
-        TextView hint=txt(noteEditing?"Editando":"Lectura",12,noteEditing?0xFF90E0AA:0xFFB9C7D0,true);hint.setPadding(dp(7),0,0,0);controls.addView(hint,new LinearLayout.LayoutParams(0,dp(32),1));hint.setGravity(Gravity.CENTER_VERTICAL);
-        Button edit=smallButton(noteEditing?"✓ Guardar":"✎",()->{finishTyping();noteEditing=!noteEditing;drawUtility();if(noteEditing)focusField(noteField);});
-        edit.setContentDescription(noteEditing?"Guardar nota":"Editar nota");edit.setTextColor(noteEditing?0xFF90E0AA:0xFFFFD36B);compactAction(controls,edit,noteEditing?86:38,34);
+        if(noteEditing){
+            noteTitleField=editText(note.title,"Título (opcional)",17,1,1);noteTitleField.setSingleLine(true);
+            noteTitleField.setTypeface(Typeface.DEFAULT,Typeface.BOLD);noteTitleField.setTextColor(0xFFFFD36B);
+            controls.addView(noteTitleField,new LinearLayout.LayoutParams(0,dp(39),1));
+            noteTitleField.addTextChangedListener(new TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+                public void onTextChanged(CharSequence s,int a,int b,int c){notes.rename(note,s.toString());updatePinButton();}
+                public void afterTextChanged(Editable e){}
+            });
+        }else{
+            TextView heading=txt(note.label(),18,0xFFFFD36B,true);heading.setMaxLines(2);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);heading.setPadding(dp(3),0,dp(4),0);
+            controls.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        Button edit=smallButton(noteEditing?"✓":"✎",()->{finishTyping();noteEditing=!noteEditing;drawUtility();if(noteEditing)focusField(noteField);});
+        edit.setContentDescription(noteEditing?"Guardar nota":"Editar nota");edit.setTextColor(noteEditing?0xFF90E0AA:0xFFFFD36B);compactAction(controls,edit,38,36);
+        TextView stamp=txt(noteEditing?"Guardado automático":note.date().isEmpty()?"":note.date(),11,0xFFB9C7D0,false);stamp.setPadding(dp(4),0,0,dp(3));paper.addView(stamp);
         if(noteEditing){
             noteField=createNoteField(note,false);noteField.setMinLines(1);noteField.setMaxLines(Integer.MAX_VALUE);noteField.setVerticalScrollBarEnabled(true);paper.addView(noteField,new LinearLayout.LayoutParams(-1,0,1));
         }else{
             ScrollView sc=innerScroll(paper);noteView=makeNoteText(note.text.isEmpty()?"Nota vacía":note.text);sc.addView(noteView,new ScrollView.LayoutParams(-1,-2));
         }
         LinearLayout font=row();font.setGravity(Gravity.CENTER_VERTICAL);utilityPanel.addView(font);
-        pinButton=smallButton("",()->{finishTyping();notes.toggleActive();updatePinButton();});
+        pinButton=smallButton("",()->{finishTyping();notes.toggleActive(note);updatePinButton();applyPanelMode();});
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(0,dp(37),1);pp.setMargins(dp(2),dp(2),dp(3),dp(2));font.addView(pinButton,pp);updatePinButton();
         Button smaller=smallButton("A−",()->changeNoteFont(-2));smaller.setContentDescription("Reducir letra");compactAction(font,smaller,36,37);
         Button larger=smallButton("A+",()->changeNoteFont(2));larger.setContentDescription("Aumentar letra");compactAction(font,larger,36,37);
-        compactAction(font,iconButton(R.drawable.ic_copy,"Copiar nota",0xFF79C8FF,0xFF3A4855,()->{if(NoteLogic.hasText(note.text))copy(note.text);else toast("Nota vacía");}),36,37);
+        compactAction(font,iconButton(R.drawable.ic_copy,"Copiar nota",0xFF79C8FF,0xFF3A4855,()->{if(note.hasContent())copy(note.copyText());else toast("Nota vacía");}),36,37);
         compactAction(font,iconButton(R.drawable.ic_trash,"Borrar nota",0xFFFF8A80,0xFF54343B,()->{finishTyping();confirmDeleteNote(note);}),36,37);
+    }
+    private void drawNoteList(){
+        LinearLayout searchRow=row();searchRow.setGravity(Gravity.CENTER_VERTICAL);utilityPanel.addView(searchRow);
+        EditText search=editText(noteSearch,"Buscar notas…",14,1,1);search.setSingleLine(true);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(40),1));
+        compactAction(searchRow,iconButton(android.R.drawable.ic_menu_search,"Buscar",0xFF90E0AA,0xFF354653,this::finishTyping),36,36);
+        ScrollView sc=innerScroll(utilityPanel);LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);sc.addView(list,new ScrollView.LayoutParams(-1,-2));
+        renderNoteList(list);
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){noteSearch=s.toString();renderNoteList(list);sc.scrollTo(0,0);}
+            public void afterTextChanged(Editable e){}
+        });
+        search.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){finishTyping();return true;}return false;});
+    }
+    private void renderNoteList(LinearLayout list){
+        list.removeAllViews();java.util.List<NotesStore.Note> saved=notes.search(noteSearch);
+        if(saved.isEmpty()){
+            TextView empty=txt(noteSearch.trim().isEmpty()?"No hay notas guardadas. Pulsa + para crear una.":"Sin coincidencias.",13,0xFFB9C7D0,false);empty.setPadding(dp(8),dp(15),dp(8),dp(10));list.addView(empty);
+        }
+        for(NotesStore.Note note:saved){
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(bg(0xFF303F4C,11));card.setPadding(dp(10),dp(7),dp(10),dp(7));
+            LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);card.addView(top);
+            TextView title=txt(note.label(),15,0xFFFFD36B,true);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+            if(note.active)top.addView(txt("● Flotante",11,0xFF90E0AA,true));else top.addView(txt("›",19,0xFFB9C7D0,false));
+            if(NoteLogic.hasText(note.text)){TextView preview=txt(note.text,13,Color.WHITE,false);preview.setMaxLines(2);preview.setEllipsize(android.text.TextUtils.TruncateAt.END);card.addView(preview);}
+            if(!note.date().isEmpty())card.addView(txt(note.date(),11,0xFFB9C7D0,false));
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(3),0,dp(3));list.addView(card,p);
+            card.setOnClickListener(v->{int i=notes.notes.indexOf(note);if(i<0)return;finishTyping();notes.index=i;notes.save();noteDetail=true;noteEditing=false;drawUtility();});
+        }
     }
     private void confirmDeleteNote(NotesStore.Note note){
         try{
             AlertDialog dialog=new AlertDialog.Builder(new ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("Borrar nota").setMessage("¿Eliminar esta nota de FLAY?").setNegativeButton("Cancelar",null).setPositiveButton("Borrar",(a,b)->{
-                int index=notes.notes.indexOf(note);if(index>=0){notes.index=index;notes.delete();noteEditing=false;drawUtility();}
+                int index=notes.notes.indexOf(note);if(index>=0){notes.index=index;notes.delete();noteEditing=false;noteDetail=false;drawUtility();}
             }).create();dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);dialog.show();
         }catch(RuntimeException e){toast("No se pudo abrir la confirmación");}
     }

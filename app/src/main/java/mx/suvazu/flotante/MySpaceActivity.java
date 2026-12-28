@@ -31,7 +31,7 @@ public final class MySpaceActivity extends Activity {
     private LinearLayout root;
     private int page=HOME,noteIndex=0,visibleLimit=40;
     private String selectedPin="";
-    private String historySearch="";
+    private String historySearch="",noteSearch="";
     private boolean noteEditing;
     private final Set<String> selectedHistory=new LinkedHashSet<>();
     private final SimpleDateFormat date=new SimpleDateFormat("dd/MM · HH:mm",Locale.getDefault());
@@ -123,50 +123,64 @@ public final class MySpaceActivity extends Activity {
         screen("Mi espacio","");
         link("▤","Respuestas rápidas",library.load().size()+" guardadas · texto y archivos",()->startActivity(new Intent(this,ReplyLibraryActivity.class)));
         link("≡","Historial de mensajes",data.historyEntries().size()+" conversaciones",()->go(FAVORITES));
-        int total=0;for(NotesStore.Note n:data.notes.notes)if(NoteLogic.hasText(n.text))total++;
+        int total=0;for(NotesStore.Note n:data.notes.notes)if(n.hasContent())total++;
         link("✎","Notas",total+" guardadas · "+data.notes.activeIndices().size()+" activas",()->go(NOTES));
         link("≡","Historial de calculadora",data.history.entries.size()+" operaciones",()->go(CALCULATIONS));
     }
     private void showNotes(){
-        screen("Notas","Edita, consulta y activa tus notas");
-        wide(root,"＋  Nueva nota",GOLD,BG,()->{
-            if(data.notes.notes.size()==1&&!NoteLogic.hasText(data.notes.notes.get(0).text))noteIndex=0;
-            else{data.notes.add();noteIndex=data.notes.index;}
-            go(NOTE);noteEditing=true;render();
+        screen("Bloc de notas","");
+        wide(root,"＋  Nueva nota",GOLD,BG,()->{data.notes.add();noteIndex=data.notes.index;page=NOTE;noteEditing=true;render();});
+        EditText search=new EditText(this);search.setTextColor(WHITE);search.setHintTextColor(MUTED);search.setSingleLine(true);search.setHint("Buscar notas…");search.setText(noteSearch);root.addView(search);
+        LinearLayout list=col();root.addView(list);renderNotes(list);
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){noteSearch=s.toString();renderNotes(list);}
+            public void afterTextChanged(Editable e){}
         });
-        boolean blank=data.notes.notes.size()==1&&!NoteLogic.hasText(data.notes.notes.get(0).text);
-        if(blank){empty("Todavía no hay notas.");return;}
-        for(int i=0;i<data.notes.notes.size();i++){
-            final int id=i;NotesStore.Note n=data.notes.notes.get(i);LinearLayout c=card();
-            LinearLayout top=row();top.addView(text("Nota "+(i+1),17,WHITE,true),new LinearLayout.LayoutParams(0,-2,1));
-            top.addView(text(n.active?"● Activa":"Guardada",13,n.active?GREEN:MUTED,true));c.addView(top);
-            TextView preview=text(NoteLogic.hasText(n.text)?n.text:"Nota vacía",16,MUTED,false);preview.setMaxLines(3);preview.setEllipsize(TextUtils.TruncateAt.END);preview.setPadding(0,dp(8),0,dp(7));c.addView(preview);
-            c.setOnClickListener(v->{noteIndex=id;go(NOTE);});
-            LinearLayout controls=row();c.addView(controls);
-            Button toggle=action(controls,n.active?"Desactivar":"Activar",n.active?TEAL:FIELD,n.active?GREEN:GOLD,()->{n.active=!n.active;data.notes.save();render();});toggle.setEnabled(NoteLogic.hasText(n.text));
-            action(controls,"Abrir",FIELD,WHITE,()->{noteIndex=id;go(NOTE);});
+    }
+    private void renderNotes(LinearLayout list){
+        list.removeAllViews();List<NotesStore.Note> matches=data.notes.search(noteSearch);
+        if(matches.isEmpty()){TextView empty=text(noteSearch.trim().isEmpty()?"Todavía no hay notas.":"Sin coincidencias.",15,MUTED,false);empty.setGravity(Gravity.CENTER);empty.setPadding(0,dp(22),0,0);list.addView(empty);return;}
+        for(NotesStore.Note n:matches){
+            LinearLayout c=col();c.setBackground(bg(CARD,15));c.setPadding(dp(14),dp(12),dp(14),dp(12));
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(9);list.addView(c,p);
+            LinearLayout top=row();TextView title=text(n.label(),18,GOLD,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+            top.addView(text(n.active?"● Flotante":"›",13,n.active?GREEN:MUTED,true));c.addView(top);
+            if(NoteLogic.hasText(n.text)){TextView preview=text(n.text,15,WHITE,false);preview.setMaxLines(2);preview.setEllipsize(TextUtils.TruncateAt.END);preview.setPadding(0,dp(5),0,dp(4));c.addView(preview);}
+            if(!n.date().isEmpty())c.addView(text(n.date(),12,MUTED,false));
+            c.setOnClickListener(v->{int i=data.notes.notes.indexOf(n);if(i>=0){hideKeyboard();noteIndex=i;go(NOTE);}});
         }
     }
     private void showNote(){
         if(noteIndex<0||noteIndex>=data.notes.notes.size()){go(NOTES);return;}
         NotesStore.Note n=data.notes.notes.get(noteIndex);
         data.notes.index=noteIndex;data.notes.save();
-        screen("Nota "+(noteIndex+1),"");
+        screen("Nota",n.date());
+        EditText heading=new EditText(this);heading.setSingleLine(true);heading.setTextColor(GOLD);heading.setHintTextColor(MUTED);heading.setTextSize(20);heading.setHint("Título (opcional)");heading.setText(n.title);
         EditText field=new EditText(this);field.setTextColor(WHITE);field.setHintTextColor(MUTED);field.setTextSize(data.notes.fontSize);
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         field.setGravity(Gravity.TOP|Gravity.START);field.setPadding(dp(15),dp(14),dp(15),dp(14));field.setBackground(bg(FIELD,15));field.setMinLines(7);field.setMaxLines(14);
         field.setHint("Escribe o pega aquí");field.setText(n.text);
-        wide(root,noteEditing?"✓ Guardar":"✎ Editar",CARD,noteEditing?GREEN:GOLD,()->{hideKeyboard();noteEditing=!noteEditing;render();});
-        if(noteEditing){root.addView(field,new LinearLayout.LayoutParams(-1,-2));field.requestFocus();field.setSelection(field.length());field.postDelayed(()->{if(noteEditing&&field.isAttachedToWindow())((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);},120);}
+        LinearLayout r=row();root.addView(r);
+        if(noteEditing){r.addView(heading,new LinearLayout.LayoutParams(0,-2,1));}
+        else{TextView name=text(n.label(),23,GOLD,true);r.addView(name,new LinearLayout.LayoutParams(0,-2,1));}
+        Button edit=button(noteEditing?"✓":"✎",CARD,noteEditing?GREEN:GOLD,()->{hideKeyboard();noteEditing=!noteEditing;render();});edit.setContentDescription(noteEditing?"Guardar nota":"Editar nota");r.addView(edit,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        if(noteEditing){root.addView(field,new LinearLayout.LayoutParams(-1,-2));}
         else{TextView reading=text(n.text.isEmpty()?"Nota vacía":n.text,data.notes.fontSize,WHITE,false);reading.setPadding(dp(15),dp(14),dp(15),dp(14));reading.setBackground(bg(FIELD,15));reading.setMinHeight(dp(140));root.addView(reading);}
         LinearLayout controls=row();space(root,7);root.addView(controls);
-        Button toggle=action(controls,n.active?"● Activa":"Activar",TEAL,GREEN,()->{if(NoteLogic.hasText(n.text)){n.active=!n.active;data.notes.save();Button b=(Button)controls.getChildAt(0);b.setText(n.active?"● Activa":"Activar");}});
-        toggle.setEnabled(NoteLogic.hasText(n.text));action(controls,"Copiar",CARD,WHITE,()->copy(n.text));
-        field.addTextChangedListener(new TextWatcher(){
+        Button toggle=action(controls,n.active?"● Flotante":"Activar",TEAL,GREEN,()->{data.notes.toggleActive(n);Button b=(Button)controls.getChildAt(0);b.setText(n.active?"● Flotante":"Activar");});
+        toggle.setEnabled(n.hasContent());action(controls,"Copiar",CARD,WHITE,()->copy(n.copyText()));
+        heading.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int c,int f){}
-            public void onTextChanged(CharSequence s,int a,int b,int c){data.notes.update(n,s.toString(),false);toggle.setText(n.active?"● Activa":"Activar");toggle.setEnabled(NoteLogic.hasText(n.text));}
+            public void onTextChanged(CharSequence s,int a,int b,int c){data.notes.rename(n,s.toString());toggle.setText(n.active?"● Flotante":"Activar");toggle.setEnabled(n.hasContent());}
             public void afterTextChanged(Editable e){}
         });
+        field.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int c,int f){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){data.notes.update(n,s.toString());toggle.setText(n.active?"● Flotante":"Activar");toggle.setEnabled(n.hasContent());}
+            public void afterTextChanged(Editable e){}
+        });
+        if(noteEditing){EditText focus=n.hasContent()?field:heading;focus.requestFocus();focus.setSelection(focus.length());focus.postDelayed(()->{if(noteEditing&&focus.isAttachedToWindow())((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(focus,InputMethodManager.SHOW_IMPLICIT);},120);}
         LinearLayout fonts=row();root.addView(fonts);
         action(fonts,"A−",CARD,WHITE,()->{data.notes.font(-2);field.setTextSize(data.notes.fontSize);if(!noteEditing)render();});
         action(fonts,"A+",CARD,WHITE,()->{data.notes.font(2);field.setTextSize(data.notes.fontSize);if(!noteEditing)render();});
@@ -245,7 +259,7 @@ public final class MySpaceActivity extends Activity {
             LinearLayout actions=row();root.addView(actions);
             if(chosen.size()==1)action(actions,"Editar",FIELD,GOLD,()->editHistoryMessage(pin,chosen.get(0),aliases.get(chosen.get(0).id)));
             action(actions,"Copiar",FIELD,WHITE,()->{copy(historyText(pin,chosen));selectedHistory.clear();render();});
-            action(actions,"A nota",FIELD,GOLD,()->{data.notes.add();data.notes.update(data.notes.get(),historyText(pin,chosen),true);selectedHistory.clear();toast("Guardado como nota");render();});
+            action(actions,"A nota",FIELD,GOLD,()->{data.notes.addSaved(historyText(pin,chosen));selectedHistory.clear();toast("Guardado como nota");render();});
             action(actions,"Eliminar",FIELD,0xFFFFC6C6,()->confirm("Eliminar selección","Solo se eliminará de FLAY.",()->{
                 List<ChatMessage> all=new ArrayList<>();for(ChatMessage m:chosen)all.addAll(aliases.get(m.id));data.hideHistory(this,pin,all);data.archive.hideAll(pin.id,all);selectedHistory.clear();render();
             }));
@@ -259,7 +273,7 @@ public final class MySpaceActivity extends Activity {
             LinearLayout r=row();c.addView(r);
             action(r,"Editar",FIELD,GOLD,()->editHistoryMessage(pin,m,aliases.get(m.id)));
             action(r,"Copiar",FIELD,WHITE,()->copy(data.archive.displayText(pin.id,m)));
-            action(r,"A nota",FIELD,GOLD,()->{data.notes.add();data.notes.update(data.notes.get(),data.archive.displayText(pin.id,m),true);toast("Guardado como nota");});
+            action(r,"A nota",FIELD,GOLD,()->{data.notes.addSaved(data.archive.displayText(pin.id,m));toast("Guardado como nota");});
             action(r,"Eliminar",FIELD,0xFFFFC6C6,()->{List<ChatMessage> all=aliases.get(m.id);data.hideHistory(this,pin,all);data.archive.hideAll(pin.id,all);render();});
         }
     }

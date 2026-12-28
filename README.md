@@ -1,3 +1,11 @@
+# FLAY 2.6 Normal — Bloc de notas
+
+- Listado de notas guardadas con título, contenido, fecha de modificación y búsqueda por título o texto.
+- Crear, editar y guardar sin activar el acceso flotante; activar o desactivar solo mediante acción explícita.
+- Los registros anteriores conservan texto y estado de activación; no se inventa fecha para notas antiguas.
+- Desde calculadora y WhatsApp se crean notas independientes sin activar. Copiar, ajustar letra y borrar se conservan.
+- Bloc flotante a media pantalla y el mismo almacenamiento desde Mi espacio.
+
 # FLAY 2.5 Normal — Paneles de trabajo
 
 - Calculadora minimizable: acceso activo con expresión o resultado; cerrar retira el acceso sin borrar el historial.
